@@ -3,7 +3,7 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "/home/emn/.local/bin/pom2-agy-hook PreInvocation",
+        "command": "/home/emn/.config/quickshell/scripts/pom2-agy-hook PreInvocation",
         "timeout": 2
       }
     ],
@@ -13,8 +13,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/home/emn/.local/bin/pom2-agy-hook PreToolUse",
-            "timeout": 2
+            "command": "/home/emn/.config/quickshell/scripts/pom2-agy-hook PreToolUse",
+            "timeout": 120
           }
         ]
       }
@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/home/emn/.local/bin/pom2-agy-hook PostToolUse",
+            "command": "/home/emn/.config/quickshell/scripts/pom2-agy-hook PostToolUse",
             "timeout": 2
           }
         ]
@@ -34,7 +34,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "/home/emn/.local/bin/pom2-agy-hook Stop",
+        "command": "/home/emn/.config/quickshell/scripts/pom2-agy-hook Stop",
         "timeout": 2
       }
     ]

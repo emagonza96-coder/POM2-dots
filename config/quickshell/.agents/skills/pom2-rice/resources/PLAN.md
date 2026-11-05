@@ -3,7 +3,7 @@
 > El agente actualiza este archivo al cerrar cada tarea (ver "Protocolo de cierre" en SKILL.md).
 > Regla: solo se marca "Hecho" lo que el usuario confirmó que funciona.
 
-Última actualización: 2026-10-29
+Última actualización: 2026-11-04
 
 ## Hecho
 - Barra Quickshell base: Clock, Weather, Workspace, Battery, Volume, Network, Notifications.
@@ -14,8 +14,182 @@
 - 2026-10-22: Ajuste fino de la barra (altura 26px en Network, Clock con 12px, glifos limpios en Battery). Confirmado por el usuario.
 - 2026-10-22: Optimización de subprocesos y batería (polling a 2.5s reactivo, swaync-client sin bash). Confirmado por el usuario.
 - 2026-10-22: Modularización de TacticalSlider.qml y unificación en VolumePopup.qml (salidas y apps). Confirmado por el usuario.
+- 2026-11-04: Sincronización de telemetría de Antigravity en Tab 5 (`island/tabs/AgentTab.qml`):
+  - Socket y telemetría reubicados en `/tmp/pom2.sock` y `/tmp/pom2-agent.json` compartidos entre sandbox y host.
+  - Sincronizador de telemetría en vivo en `AgentBridge.qml` y captura de eventos de herramientas reales (`edit_file`, `write_file`, `read_file`, `run_command`).
+  - Corregido solapamiento de textos e iconos con anclajes delimitados en `02 // TELEMETRÍA & DIFFS`.
+  - Confirmado por el usuario ("ya sale").
+- 2026-11-04: Confirmación interactiva de Permisos en la Isla (`PermissionCard.qml`):
+  - Corregido el cierre prematuro de sockets en scripts de IPC y en `services/AgentBridge.qml`.
+  - Verificada la recepción bidireccional: al pulsar Deny en el notch, el proceso recibió `{"decision":"deny", ...}` y cerró la tarjeta limpiamente en la Isla. Confirmado en vivo.
+- 2026-11-04: Cuestionario interactivo en la Isla (`QuestionCard.qml` — `EXPANDED_QUESTION`):
+  - Socket retenido durante la selección y envío de respuesta en `answerQuestion()`.
+  - Verificada la recepción bidireccional: el usuario seleccionó "Simulación de Permiso Bash" y presionó Enter en el notch; el proceso recibió la respuesta `{"decision":"allow", "updated_input":["Simulación de Permiso Bash"], ...}` y cerró la tarjeta limpiamente en la Isla. Confirmado en vivo.
 
 ## En curso / sin confirmar
+- 2026-11-05: Corrección de Inconsistencias de Telemetría y Despliegue de Cuestionarios:
+  - Causa del parpadeo a "Pensando": `PreInvocation` se disparaba milisegundos después de `PostToolUse` de `read_file` y `edit_file`, sobreescribiendo inmediatamente `currentTool` con `"Inference"` y `currentTarget` con `"Pensando..."`. Corregido en `pom2-agy-hook` y `AgentBridge.qml` para preservar la herramienta real en curso (`edit_file`, `read_file`, `write_file`, `run_command`) y no pisarla con inferencia genérica.
+  - Formato legible de rutas: en `IslandBar.qml` y `ActivitySplit.qml`, las rutas de archivo se truncan al nombre base (`displayTarget = target.split("/").pop()`) mostrando limpiamente `Editando: Island.qml`, `Leyendo: Island.qml`, `Creando: States.qml`, etc.
+  - Causa del fallo en cuestionarios (`ask_question`): el hook enviaba `blocking=False` y cerraba el socket de inmediato, lo que provocaba que `onConnectionStateChanged` en `AgentBridge.qml` eliminara el cuestionario en menos de 1 ms antes de que pudiera pintarse. Corregido: `AskUserQuestion` persiste en `pendingRequests` protegido de desconexiones efímeras hasta que el usuario responda (en la isla o en el IDE vía `PostToolUse`/`Stop`); persistencia redundante de `questions` en `/tmp/pom2-agent.json`.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-05: Corrección de Fallas Lógicas y Alineación con `POM2_Isla_Spec_v2.md`:
+  - Prioridad 1 (Seguridad en `PermissionCard.qml`): El botón `Always` se oculta en comandos destructivos (`visible: !permRoot.isDestructive`); guarda de 800 ms (`antiReflexTimer`) aplicada universalmente a toda aparición de tarjeta; atajo `Ctrl+Enter` protegido por `allowArmed`.
+  - Prioridad 2 (Cierre de sockets en `AgentBridge.qml`): Eliminada la retención artificial en `onConnectionStateChanged`; desconexión de socket de cliente retira la tarjeta pendiente inmediatamente (<1s) según §5.6 Regla 2.
+  - Prioridad 3 (Foco en `Island.qml`): Confirmado y verificado `WlrKeyboardFocus.OnDemand` sin uso de `Exclusive` para preservar atajos del compositor.
+  - Prioridad 4 (Cuestionarios en `QuestionCard.qml`): Soporte dual para `multiSelect` e `is_multi_select` (Antigravity/Claude Code); diferenciación visual entre checkbox `[x]/[ ]` y radio `(●)/( )` según §6.1.
+  - Prioridad 5 (Cero consumo en reposo): `agentJsonSyncTimer` en `AgentBridge.qml` pausado en reposo (`running: isAgentWorking || isHovered || pendingRequests.length > 0 || lastStoppedSession !== null`).
+  - Prioridad 6 (Arbitraje FSM en `Fsm.qml`): Prioridad de Notificaciones Críticas (urgency Critical) elevada a paso inmediato para no ser enmascaradas por vistas secundarias.
+  - Prioridad 7 (Singleton `States.qml`): Creado `island/States.qml` registrado en `qmldir` como única fuente de verdad para tamaños, bordes y prioridades, desacoplando `Island.qml`.
+  - Prioridad 8 (Alcance): Vistas opcionales `EXPANDED_DROP` y `EXPANDED_CHAT` subordinadas tras los estados canónicos del núcleo.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-05: Reparación Integral del Dashboard en Blanco/Verde (Super + D):
+  - Causas resueltas:
+    1. Colisión de palabra clave `id` en el array de modelos de pestañas del `Repeater` (`modelData.id` conflictivo), que dejaba `activeTab` como `undefined` y ocultaba las 5 pestañas simultáneamente. Corregido a clave `key: "dash"` y `modelData.key`.
+    2. Bucle circular de bindings en `dashboardView` y `DashTab.qml`: desacoplada la cabecera fija de 26px (`tabsHeader`) del área de contenido (`tabsContentArea`) con anclajes estables (`anchors.top: tabsHeader.bottom; anchors.bottom: parent.bottom`), y cálculo de columna en `DashTab.qml` anclado a `dashTabRoot.width`.
+    3. Posicionamiento Layer-shell: corregido `margins.top: 26` en `Island.qml` para que el notch cuelgue inmediatamente debajo de la barra sin ser tapado por `Shell.qml`.
+    4. Condición de carrera de foco: eliminado el cierre prematuro en `Hyprland.onActiveToplevelChanged`, manteniendo exclusivamente `HyprlandFocusGrab.onCleared`.
+  - SIN CONFIRMAR por el usuario.
+
+- 2026-11-05: Telemetría en Waybar con Verbos en Español y Retiro de Icono CPU:
+  - Eliminado por completo el glifo de CPU (`󰍛`) en `IslandBar.qml`, `scripts/pom2-agy-hook` y `ActivitySplit.qml`.
+  - En la barra central se visualizan verbos de acción tácticos limpios en español (sin emojis ni glifos redundantes):
+    - `Ejecutando: <cmd>`
+    - `Editando: <archivo>`
+    - `Creando: <archivo>`
+    - `Leyendo: <archivo>`
+    - `Buscando: <término>`
+    - `Pensando...`
+  - Resuelto el estado atascado al finalizar sesión: `scripts/pom2-agy-hook` y `services/AgentBridge.qml` limpian `currentTool`, `currentTarget` e `isAgentWorking` en eventos `Stop`, `idle` y `finished`.
+  - Telemetría de código y diffs en vivo: captura de `old_string`, `new_string`, `diff_additions`, `diff_deletions` y `diff` en `pom2-agy-hook`, sincronizada vía socket y archivo JSON hacia `AgentBridge.liveCodeSnippet` e `IdeInspectorCard`.
+  - Previsualización en Hover (`ActivitySplit.qml`): añadida fila interactiva de previsualización de código que muestra el archivo y línea modificada en tiempo real al pasar el cursor sobre la bahía central, con acceso directo por clic al inspector IDE.
+  - Higiene de código según regla `/antislop-code`: eliminados divisores decorativos y comentarios redundantes de IA sin alterar código ni lógica.
+  - Verificación limpia con `qmllint` (0 errores, 0 warnings).
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-04: Eliminación del Parpadeo/Animación Flash en Comandos Automáticos:
+  - Causa identificada: Al ejecutar comandos sandboxed automáticos (como `ls`, `grep`, `cat`, etc.), `pom2-agy-hook` estaba emitiendo erróneamente un evento `PermissionRequest` a la Isla, haciendo que la ventana del notch intentase expandirse (`EXPANDED_PERMISSION`) y se cerrara instantáneamente (<50ms) al terminar el comando.
+  - Solución aplicada:
+    1. En `scripts/pom2-agy-hook`, se diferencian estrictamente los comandos sandboxed automáticos de los comandos que genuinamente requieren aprobación manual (`BypassSandbox: true` o comandos destructivos `rm -rf`, `sudo`, `dd`, etc.).
+    2. Los comandos estándar en sandbox emiten `PreToolUse` (telemetría limpia sin interrupción visual) y devuelven `"decision": "allow"`, eliminando el parpadeo.
+    3. Solo los comandos críticos o con bypass emiten `PermissionRequest` y solicitan confirmación manual (`"decision": "force_ask"`).
+    4. En `services/AgentBridge.qml`, se ajustó la persistencia de peticiones pendientes para que no se descarten prematuramente al cerrarse la conexión efímera del hook, manteniéndose visibles hasta que el usuario decida o hasta `PostToolUse`.
+  - SIN CONFIRMAR por el usuario.
+
+- 2026-11-04: Activación de Solicitudes de Decisión para Comandos en Antigravity IDE:
+  - Causa identificada: En el contrato de `PreToolUse` de Antigravity ([`docs/hooks.md`](file:///home/emn/.gemini/antigravity/builtin/skills/agy-customizations/docs/hooks.md#L199-L204)), si un hook devuelve `{"decision": "allow"}`, Antigravity asume que la herramienta está pre-aprobada automáticamente por el script y omite mostrar la ventana modal de confirmación al usuario en el IDE. `pom2-agy-hook` estaba respondiendo ciegamente `"allow"` para todas las herramientas, silenciando los prompts de confirmación de terminal.
+  - Solución aplicada:
+    1. En `scripts/pom2-agy-hook`, para la herramienta `run_command` se actualizó la respuesta a `{"decision": "ask", "reason": "Requiere aprobación de ejecución"}` (y `"force_ask"` si utiliza `BypassSandbox`).
+    2. Con esto, Antigravity IDE despliega la solicitud de decisión nativa en pantalla para comandos de terminal, mientras el hook reporta simultáneamente a Quickshell (`pom2.sock` y `pom2-agent.json`) el estado `waiting_permission` para telemetría visual.
+  - SIN CONFIRMAR por el usuario.
+
+- 2026-11-04: Habilitación interactiva de Cuestionarios y Acciones de Decisión en Notificaciones:
+  - Causa identificada del fallo en la notificación: en `island/NotifPopup.qml` el `Repeater` leía `notif.actions.values`. En Quickshell, `Notification.actions` es un `QList<NotificationAction*>` nativo, por lo que `.values` resultaba `undefined` y no se dibujaba ningún botón de decisión, apareciendo únicamente el botón "DESCARTAR".
+  - Solución aplicada:
+    1. Se corrigió el modelo del `Repeater` para iterar directamente sobre `notif.actions` filtrando la acción interna `"default"`.
+    2. Se vincularon las propiedades `modelData.text` y `modelData.identifier`, llamando a `modelData.invoke()` al pulsar cada botón de opción.
+    3. Se añadió campo de respuesta interactiva en vivo (`TextInput`) si la notificación soporta `hasInlineReply` (con foco de teclado en `Island.qml`).
+    4. Se corrigió el bucle de error `ReferenceError: scaleYAnim` en `Companion.qml` usando `transform: Scale` nativo.
+    5. Quickshell reiniciado y verificado sin advertencias con el socket `/tmp/pom2.sock` abierto para `QuestionCard` (teclas 1-4).
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-04: Implementación de Developer & Agent Hub en Hover Preview (`island/ActivitySplit.qml` — Opción 1):
+  - Retiro definitivo de Batería y Clima (duplicados con la barra y el dashboard).
+  - Implementación del nuevo Grid 2×2 táctico:
+    1. `GIT REPO`: Rama en tiempo real (`git rev-parse`), balance de cambios locales dirty y conteo acumulado de archivos modificados en la sesión.
+    2. `SPOTIFY CONTROLS`: Pista actual con botones de control táctil de 1 clic (`Prev`, `Play/Pause`, `Next`) conectados a `Mpris`.
+    3. `5H QUOTA`: Monitoreo táctico de cuota de ventana de 5 horas del agente con `SegBar` activa.
+    4. `FOCUS KITTY`: Botón de acción rápida para enfocar la terminal del agente en Hyprland.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-04: Silenciado del despliegue automático de la Isla en comandos normales y unificación en Waybar + Preview:
+  - Causa: `COMPACT_CODE_TICKER` en `services/Fsm.qml` desplegaba la ventana flotante de la Isla (380x68 px) cada vez que el agente ejecutaba un comando o leía/editaba un archivo, interrumpiendo el flujo de trabajo y colisionando con los diálogos de notificación y del IDE.
+  - Solución:
+    - `services/Fsm.qml`: Se removió el auto-despliegue de `COMPACT_CODE_TICKER` y `diffs en progreso`. La Isla permanece enrasada (altura 0) durante la ejecución automática normal.
+    - `island/IslandBar.qml`: La barra central de Waybar muestra la telemetría en vivo con iconos tácticos (`󰞷 BASH`, `✎ EDIT`, `📄 READ`), agente y comando/archivo en verde acento (`#6abf74`) sin desplegar ventanas molestas.
+    - `island/ActivitySplit.qml`: El preview voluntario al hacer hover (`EXPANDED_SPLIT`) integra la salida del terminal (`$ cmd` y `› lastLine` con color de aprobación/fallo) o resumen de diffs de código, junto al grid 2x2 de Git, Spotify, Quota 5H y botón de foco a Kitty.
+    - La Isla ahora solo se despliega como ventana flotante cuando **genuinamente requiere preguntar al usuario** (`EXPANDED_PERMISSION` o `EXPANDED_QUESTION`), ante notificaciones DBus (`NOTIF_POPUP`) o al solicitar el Dashboard/Preview.
+    - `services/AgentBridge.qml`: Limpieza automática de solicitudes pendientes (`pendingRequests`) en `PostToolUse` y `Stop` una vez resueltas en el IDE.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-04: Habilitación interactiva de Cuestionarios (`AskUserQuestion`) y Notificaciones en la Isla:
+  - Causa identificada: Al ejecutarse `ask_question` en Antigravity, el hook solo emitía un `PreToolUse` simple en lugar del evento bloqueante `AskUserQuestion` hacia `pom2.sock`. Además, `NotifPopup.qml` no renderizaba botones de acción (`actions`) ni tenía `onClicked` para enfocar la ventana emisora.
+  - Solución:
+    - Se actualizó `scripts/pom2-agy-hook` para interceptar `ask_question` y disparar el evento canónico `AskUserQuestion` hacia la isla con la lista de preguntas y opciones, activando `QuestionCard.qml` (`EXPANDED_QUESTION` — 480 × 168 px, teclas 1-4, Enter y T).
+    - Se agregó a `services/Notifs.qml` y `island/NotifPopup.qml` el soporte completo de acciones de notificación (`Repeater` sobre `notif.actions`) y clic sobre el popup para enfocar automáticamente la ventana de la app en Hyprland (`hyprctl dispatch focuswindow`).
+    - Se configuró `AgentBridge.terminal()` para dar foco directo a `class:^(antigravity)$` o `class:^(kitty)$`.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-04: Corrección de sobreposición de textos e iconos en `island/tabs/AgentTab.qml`, `IdeInspectorCard.qml`, `CodeTickerCard.qml` y `DiffPreviewCard.qml`:
+  - En la cabecera de Telemetría (`02 // TELEMETRÍA & DIFFS`), se eliminó el conflicto de layout por `anchors.right` dentro de `Row` y se reemplazó por un contenedor `Item` con anclajes delimitados (`anchors.right: telemetryBadgesRow.left; anchors.rightMargin: 8`), evitando que los badges ("MODS", "CALLS", "IDE CÓDIGO") se dibujasen encima del estado del agente y target.
+  - En la cabecera de Chat (`01 // CHAT RÁPIDO`), se convirtió el `Row` exterior a `Item` con separación estricta entre el selector de CLI a la izquierda y los botones de acción (`+ VENTANA`, `COPY`, `CLEAR`) a la derecha.
+  - En la lista de actividad de telemetría, se fijaron anchos explícitos en columnas de tiempo (26px), icono (10px) y categoría (38px) con ancho dinámico acotado en el texto objetivo para evitar desbordes.
+  - En el grid de agentes (`03 // AJUSTES & HOOKS`), se acotó el texto del nombre del agente con `elide: Text.ElideRight` anclado al botón de instalación para evitar colisión en anchos reducidos.
+  - Se corrigió el uso de anclajes directos dentro de `Row` en `IdeInspectorCard.qml`, `CodeTickerCard.qml` y `DiffPreviewCard.qml`.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-04: Corrección de sintaxis y tipos en QML (`AgentTab.qml` y `Workspace.qml`):
+  - Se agregó `import ".."` en `island/tabs/AgentTab.qml` resolviendo el error `IdeInspectorCard is not a type`.
+  - Se corrigió el operador optional chaining en `modules/bar/Workspace.qml` sustituyendo `?.id` por `(Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : -1)`, eliminando error de token en el compilador de QML.
+  - Validación completa con `qmllint` sobre el 100% de los archivos QML del sistema resultando en 0 errores.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-04: Corrección de parseo de color en `island/IdeInspectorCard.qml`:
+  - Se sustituyeron las cadenas de color tipo CSS `rgba(...)` por formatos hexadecimales nativos de QML (`#261414` y `#142618`), resolviendo el error `Invalid property assignment: color expected`.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-04: Implementación del Visor de Código en Vivo (`LiveCodeInspector` §13) y Mecánicas Avanzadas (§14):
+  - §13.1 Micro-Ticker de 2 Líneas (`COMPACT_CODE_TICKER` — 380 × 68 px, `island/CodeTickerCard.qml`):
+    - Activación en vivo con `PreToolUse`/`PostToolUse` de `Read`/`Edit`. Muestra avatar, proyecto, agente, herramienta, ruta de archivo y 2 líneas de código con números de línea.
+    - Clic en el recuadro o pulsar `Espacio` transiciona a Nivel 2.
+  - §13.2 Inspector IDE en Vivo con Checklist Lateral (`EXPANDED_IDE_VIEW` — 580 × 250 px, `island/IdeInspectorCard.qml`):
+    - Columna izquierda de 130px: avatar `Companion`, proyecto, agente y checklist de 4 pasos del turno (`[✓]` completado, `[●]` pulsante activo, `[·]` pendiente).
+    - Columna derecha: visor de código con animación typewriter (12ms/carácter en `+` con cursor `█`), líneas eliminadas `-` instantáneas en rojo, números de línea en columna de 28px, y sub-caja de terminal Bash runner de 48px con parseo de estados `PASSED`/`FAILED`.
+    - Botón `[ ▲ MINIMIZE ]` y tecla `Espacio` para replegar a Nivel 1.
+  - Integración en Tab 5 (`island/tabs/AgentTab.qml`):
+    - Sub-vista `02 // TELEMETRÍA & DIFFS`: botón `[ 󰘐 VER IDE CÓDIGO ]` / `[ 󰆍 VER HISTORIAL ]` para embeber el `IdeInspectorCard` completo en el Dashboard.
+    - Sub-vista `01 // CHAT RÁPIDO`: botón `[ + VENTANA ]` para capturar e inyectar automáticamente la ventana activa de Hyprland (`hyprctl activewindow -j`).
+  - §14.2 Micro-Matriz 2x2 en Waybar (`island/IslandBar.qml`):
+    - Grilla táctica de 10×10px con 4 bloques de 4×4px (Spotify, Agente/Permiso, Notificaciones, Sistema) en el extremo derecho del HUD.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-04: Reestructuración completa de la pestaña 05 // AGENT (Dashboard):
+  - Retiro definitivo de elementos obsoletos/decorativos ("ENTRATI", botón estático "FOCUS KITTY", "RST").
+  - Integración nativa de 3 sub-vistas funcionales:
+    - `01 // CHAT RÁPIDO`: Chat de streaming directo con CLI (`claude -p` / `gemini -p`), cursor de bloque táctico `█`, selector de agente, campo de consulta rápida y botones de copia/limpieza.
+    - `02 // TELEMETRÍA & DIFFS`: Estado de actividad en vivo, aprobación directa de permisos en la pestaña con matriz de 4 botones (`Deny`, `Terminal`, `Allow`, `Always`), historial de eventos y listado acumulativo de archivos modificados en la sesión.
+    - `03 // AJUSTES & HOOKS`: Estado del hook `pom2-hook`, configuración de los 4 agentes (Claude Code, Gemini CLI, OpenCode, Codex), previsualización del diff del archivo de configuración antes de escribir, y botón para instalar en todos los agentes.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-04: Corrección del cierre de la previsualización al salir del preview de la Isla:
+  - Causa identificada: El `HoverHandler` en `hitbox` (`Island.qml`) solo capturaba `if (hovered)` sin `else`, dejando `islandHovered` clavado en `true` indefinidamente en `Fsm`, impidiendo que `checkCollapse()` ejecutara el cierre.
+  - Solución: Se eliminó el `hitbox` redundante y se asignó `mask: Region { item: (shell.height > 0) ? shell : null }`. Se conserva únicamente el `HoverHandler` nativo de `shell` que reporta bidireccionalmente `hovered` a `Fsm`. Se ajustó el grace period a 280ms en `services/Fsm.qml` para una retracción ágil y limpia sin quedarse atascado.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-04: Implementación completa de la lógica faltante de POM2_Isla_Spec_v2 (§9 a §12):
+  - §9 (Respuestas bidireccionales y permisos):
+    - `services/AgentBridge.qml`: Reglas en memoria `sessionRules` para auto-aprobación en `<1ms` en "Always", fallback a terminal con foco de PID/Kitty, soporte canónico para `AskUserQuestion` con `answerQuestion(reqId, answers)` e inyección de `updatedInput`, y extracción en segundo plano de transcripciones de `Stop`.
+    - `island/PermissionCard.qml`: Matriz completa de 4 botones (`Deny`, `Terminal`, `Allow`, `Always`), toggle `[▾ DIFF]`, advertencia `[ ! HIGH RISK ]` y retardo anti-reflejo de 800ms.
+    - `island/QuestionCard.qml` (`EXPANDED_QUESTION`, 480x168 px): Cuestionario interactivo con teclas 1-4, checkboxes y opciones `[ Reply in terminal (T) ]` / `[ Submit (⏎) ]`.
+    - `scripts/pom2-transcript-tail.py`: Extractor asíncrono del último mensaje del asistente desde `transcript.jsonl`.
+    - `scripts/pom2-hook`: Soporte de `AskUserQuestion`, paso de `transcript_path` en `Stop`, y retorno de `"ask"` en redirección a terminal.
+  - §10 (Motor de previsualizaciones en vivo):
+    - `island/DiffPreviewCard.qml` (`EXPANDED_DIFF_PREVIEW`, 540x260 px): Visor de diffs sintéticos en memoria sin tocar disco previo a aprobación, columna de 28px para números de línea, adiciones verdes y supresiones rojas.
+    - Analizador léxico de comandos Bash en `AgentBridge.analyzeBashRisk`: Detección de `rm -rf`, `sudo`, `--force`, `mkfs`, `dd` y división automática de comandos multilínea/pipes.
+    - `island/DropCard.qml` (`EXPANDED_DROP`, 420x130 px): Previsualización de archivos arrastrados con miniatura de imágenes o primeras 5 líneas de logs/código y caja rápida de prompt. Integrado con `DropArea` tanto en `Island.qml` como en `IslandBar.qml`.
+  - §11 (Puente de chat integrado y streaming):
+    - `island/ChatCard.qml` (`EXPANDED_CHAT`, 520x240 px): Renderizado de streaming de tokens con cursor de bloque parpadeante `█` en verde acento (`#6abf74`) y botones `[ Copy ]` y `[ Run in terminal ]`.
+  - §12 (Tabla de estados maestra de FSM):
+    - `services/Fsm.qml` y `island/Island.qml`: 10 estados con dimensiones, bordes y prioridades estrictas según la tabla maestra (§12).
+  - Pestaña de Agentes (`05 // AGENT`, `island/tabs/AgentTab.qml`):
+    - Sub-vista de Telemetría con registro de llamadas, archivos modificados y detalle en vivo.
+    - Sub-vista de Ajustes // Hooks según §9.2: Detección dinámica de `pom2-hook` y agentes (`Claude Code`, `Gemini CLI`, `OpenCode`, `Codex`), diff preview syntax-colored antes de escribir (`scripts/pom2-hook-install --preview`), botones `[ Cancel ]` y `[ Confirm write ]`, e instalación en todos los agentes.
+  - Waybar central ([IslandBar.qml](file:///home/emn/.config/quickshell/island/IslandBar.qml)): HUD táctico militar POM-2 permanente, libre de toasts y notificaciones (delegadas exclusivamente a la Isla), con hover de 150ms para previsualización notch y clic para Dashboard.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-04: Ajuste de dimensiones y márgenes de la Isla POM-2:
+  - Posición física en `margins.top: 0` conservada intacta.
+  - Dimensiones optimizadas con respiro táctico:
+    - `DASHBOARD`: 500x348 px (100 px por pestaña, márgenes internos de 10 px y 8 px superior en contenedor modular).
+    - `EXPANDED_SPLIT_ACTIVITY`: 576x124 px (alineación exacta para el panel de 316 px + divisor + 218 px de píldoras).
+    - `NOTIF_POPUP`: 440x98 px (convertido a `Item` para evitar duplicidad de bordes exteriores).
+    - `EXPANDED_PERMISSION`: 480x112 px.
+    - `SUMMARY_STOP`: 460x100 px.
+  - Waybar central ([IslandBar.qml](file:///home/emn/.config/quickshell/island/IslandBar.qml)) 100% limpio: únicamente el HUD táctico permanente, sin toasts; notificaciones delegadas exclusivamente a la Isla. SIN CONFIRMAR por el usuario.
+- 2026-11-04: Finalización de componentes de `POM2_Isla_Spec_v2`: `services/SysStats.qml` singleton reactivo, `island/Companion.qml` procedural con física de squash/salto en `SummaryCard` y `PermissionCard`, `components/SessionTabs.qml` para arbitraje de múltiples agentes, `scripts/pom2-hook` con fail-open e IPC retenido, `scripts/pom2-hook-install` con diff de seguridad para Claude/Gemini, y `island/tabs/AgentTab.qml` enlazado reactivamente a `AgentBridge`. SIN CONFIRMAR por el usuario.
+- 2026-11-04: Limpieza en pestaña `01 // DASH` (`island/tabs/DashTab.qml`): retiro definitivo de la tarjeta duplicada de bandeja de notificaciones (la gestión completa reside en `04 // NOTIF`). Redistribución de la columna derecha a ancho completo con tarjeta de clima y grid 2x2 de sesión táctica (SUSPEND, LOCK, REBOOT, SHUTDOWN). SIN CONFIRMAR por el usuario.
+- 2026-11-04: Fusión rasante de la Isla POM-2 (Opción 2): `island/IslandBar.qml` en la barra a 26px (`centralBay`) con `Eye.qml`, telemetría `AgentBridge`, medios `Mpris` y notificaciones `Notifs`. `island/Island.qml` con techo abierto (sin borde superior), fondo `Theme.surface` y `height: 0` en `COMPACT` eliminando el descolgado inferior en reposo. Sincronización milimétrica de `waybarContour` con `hangingIsland.currentShellWidth`. SIN CONFIRMAR por el usuario.
+- 2026-11-03: Implementación de POM2_Isla_Spec_v2:
+  - Fase 0 (Limpieza base): Tokens canónicos en `Theme.qml` (`danger: "#b85c5c"`, `fontPointSize: 11`), punto de entrada `shell.qml` con symlink `Shell.qml`, registro de singletons `Theme` y `Notifs` en `qmldir`, `Battery.qml` migrado a `Theme.danger`, y estructura modular `bar/`, `island/`, `components/`, `services/`.
+  - Fase 1 (Servicio de notificaciones integrado): `swaync.service` detenido y enmascarado, `exec-onece = swaync` desactivado en `hyprland.conf`, `services/Notifs.qml` con `NotificationServer` propio de Quickshell (posesión activa de `org.freedesktop.Notifications`, persistencia en `~/.local/state/pom2/notifs.json`), y `bar/NotifIndicator.qml` reactivo sin llamadas a subprocesos.
+  - Fase 2 (Esqueleto de la Isla): `island/Eye.qml` creado con glifos `\uf06e`/`\uf070` y estados cromáticos; `components/SegBar.qml` y `components/Ring.qml` preparados. SIN CONFIRMAR visualmente por el usuario.
 - POM-2 Unified Island & Agent Telemetry: Backend de hooks de Antigravity en `~/.local/bin/pom2-agy-hook` y `hooks.json`, Isla central unificada (`DashboardIsland.qml`) con ranura modular de avatar del Ojo de Entrati (Warframe), rotación a 4s entre Spotify y el ticker de herramientas del agente, badge/toast de notificaciones SwayNC integradas, retiro de `Notifications` de `barRight` en `Shell.qml`, y pestaña `04 // AGENT` en `Dashboard.qml` con telemetría de sesión en vivo, registro de pasos recientes y botones tácticos para enfocar Kitty (`hyprctl dispatch focuswindow`) y abrir SwayNC. SIN CONFIRMAR visualmente por el usuario.
 - Dashboard Notch: contorno exterior unificado como una sola línea pura continua en Theme.border (sin ninguna esquina iluminada/accent en el perímetro exterior de la barra ni del notch). Los módulos y tarjetas internos conservan sus esquinas tácticas. SIN CONFIRMAR por el usuario.
 - Dashboard central: Pestaña 03 MEDIA con Spotify interactivo (carátula, artista/pista, barra de progreso con *seek* interactivo al clic y botón para lanzar Spotify si está cerrado). Controles vinculados reactivamente a `Quickshell.Services.Mpris` con procesos desacoplados para evitar bloqueos. SIN CONFIRMAR por el usuario.
@@ -86,4 +260,20 @@
   - Integración nativa de notificaciones acumuladas generales en `01 // DASH` (`[NOTIF // BANDEJA]` junto a la tarjeta de clima con contador real vía `swaync-client -c` y botón táctico `[ LIMPIAR ]` con `swaync-client -C`).
   - Aislamiento de eventos de agentes en `04 // AGENT` con distribución horizontal widescreen a dos columnas (columna izquierda: Operación actual, target, detalle y botón directo `[ FOCUS KITTY TERMINAL ]`; columna derecha: Registro de eventos de telemetría).
   - Calibración de `TacticalRing.qml` en `02 // PERF` (tarjetas de 224px × 124px) eliminando cualquier desborde vertical.
+- 2026-10-30: Centrado matemático perfecto y fusión rasante del Dashboard: superación de la limitación de compositor en `Edges.Bottom` de `xdg_positioner` usando `anchor.window: parentAnchor.QsWindow.window`, `gravity: Edges.Bottom | Edges.Right` y mapeo dinámico en `onAnchoring`. Eliminado desfase horizontal y vertical, empalmando al milímetro con las alas del contorno de la barra.
+- 2026-11-04: Dynamic Stealth Island (Opción 1 adaptada): Isla ubicada al borde físico superior (`margins.top: 0` a y=0 en `WlrLayer.Top`). En reposo absoluto (sin interacción ni actividad) la isla se oculta al 100% (`height: 0, visible: false`) y la barra muestra un trigger táctico minimalista de 16px. Al haber interacción o actividad (hover, clic, SUPER+D, Spotify, agente o notificación), la isla emerge suavemente hacia abajo desde el borde superior de la pantalla con resorte. SIN CONFIRMAR por el usuario.
+- 2026-11-04: Finalización de componentes de `POM2_Isla_Spec_v2`: `services/SysStats.qml` singleton reactivo, `island/Companion.qml` procedural con física de squash/salto en `SummaryCard` y `PermissionCard`, `components/SessionTabs.qml` para arbitraje de múltiples agentes, `scripts/pom2-hook` con fail-open e IPC retenido, `scripts/pom2-hook-install` con diff de seguridad para Claude/Gemini, y `island/tabs/AgentTab.qml` enlazado reactivamente a `AgentBridge`. SIN CONFIRMAR por el usuario.
+- 2026-11-04: Limpieza en pestaña `01 // DASH` (`island/tabs/DashTab.qml`): retiro definitivo de la tarjeta duplicada de bandeja de notificaciones (la gestión completa reside en `04 // NOTIF`). Redistribución de la columna derecha a ancho completo con tarjeta de clima y grid 2x2 de sesión táctica (SUSPEND, LOCK, REBOOT, SHUTDOWN). SIN CONFIRMAR por el usuario.
+- 2026-11-04: Fusión rasante de la Isla POM-2 (Opción 2): `island/IslandBar.qml` en la barra a 26px (`centralBay`) con `Eye.qml`, telemetría `AgentBridge`, medios `Mpris` y notificaciones `Notifs`. `island/Island.qml` con techo abierto (sin borde superior), fondo `Theme.surface` y `height: 0` en `COMPACT` eliminando el descolgado inferior en reposo. Sincronización milimétrica de `waybarContour` con `hangingIsland.currentShellWidth`. SIN CONFIRMAR por el usuario.
+- 2026-11-04: Implementación de Opción 1 en Hover Preview (Git Repo, Spotify Controls, Cuota 5H, Foco Kitty). Habilitación de cuestionarios `AskUserQuestion` en el notch y acciones/foco por clic en notificaciones `NotifPopup`.
+- 2026-11-04: Corrección de solapamiento de textos e iconos en `AgentTab.qml` y tarjetas del visor IDE: desacople de `anchors.right` en `Row`, anclaje delimitado entre badges e información textual y ajuste de márgenes/anchos en listas.
+- 2026-11-04: Corrección de errores de carga en Quickshell (`color expected`, `IdeInspectorCard is not a type` y `Unexpected token .` en `Workspace.qml`). Verificación global limpia con `qmllint` en todos los archivos del rice (0 errores).
+- 2026-11-03: Implementación de POM2_Isla_Spec_v2: Fase 0 (tokens Theme.danger, fontPointSize: 11, shell.qml como default con symlink Shell.qml, registro de Theme y Notifs en qmldir, carpetas bar/, island/, components/, services/) y Fase 1 (Servicio de notificaciones nativo en Quickshell con NotificationServer en services/Notifs.qml, persistencia en disco, desactivación de swaync, y bar/NotifIndicator.qml reactivo). Eye.qml, SegBar.qml y Ring.qml preparados. SIN CONFIRMAR visualmente por el usuario.
+- 2026-11-03: Reemplazo del antiguo Dashboard por la nueva Isla HUD colgante (`island/Island.qml`): retiro del popup antiguo `Dashboard.qml` en `shell.qml`, reubicación del nuevo Dashboard modular dentro de la isla (480x330px a ras de la barra inferior), e integración de auto-compresión al pulsar fuera vía `HyprlandFocusGrab`, cambio de foco en toplevel/workspace y tecla `Escape`. SIN CONFIRMAR por el usuario.
+- 2026-11-03: Fase 5 y 6 de POM2_Isla_Spec_v2 (Puente de Agentes e IPC): `services/AgentBridge.qml` activo con `SocketServer` en `/run/user/1000/pom2.sock`, `services/Fsm.qml` con arbitraje y hover sin bucles, `services/Catalog.qml`, `island/PermissionCard.qml` (Allow/Deny/Always), `island/SummaryCard.qml`, `island/ActivitySplit.qml` (ticker + grid 2x2 de píldoras Media/Sistema/Notifs/Clima) y `island/DiffView.qml`. Ejecutable `~/.local/bin/pom2-hook` con fail-open e integración bidireccional en `pom2-agy-hook`. Binds `SUPER+Return` / `SUPER+Escape` / `SUPER+SHIFT+Return` / `SUPER+D` en Hyprland. SIN CONFIRMAR por el usuario.
+- 2026-11-05: Reparación del Dashboard Super + D (eliminación de pantalla en blanco/verde por colisión `id: key`, bucles circulares de Positioners en `dashboardView` y `DashTab.qml`, ajuste `margins.top: 26` y remoción de `onActiveToplevelChanged`).
+- 2026-11-05: Telemetría en Waybar con verbos de acción limpios en español (`Ejecutando`, `Editando`, `Creando`, `Leyendo`, `Buscando`, `Pensando...` sin emojis ni glifos redundantes), retiro de glifo CPU `󰍛`, reseteo limpio en `Stop`/`idle`, sincronización completa de código/diffs en `AgentBridge.liveCodeSnippet` y previsualización de código con hover interactivo en `ActivitySplit.qml`.
+- 2026-11-05: Limpieza de comentarios bajo la regla `/antislop-code` (eliminación de divisores decorativos y narraciones redundantes de IA). Verificación completa con `qmllint` (0 errores).
+- 2026-11-05: Alineación y corrección de 8 fallas lógicas contra `POM2_Isla_Spec_v2.md` de mayor a menor peso: protección de seguridad `Always` y guarda de 800 ms en `PermissionCard`, remoción de tarjetas huérfanas en desconexión en `AgentBridge`, soporte multiSelect/is_multi_select y radios en `QuestionCard`, pausa de polling en reposo para `agentJsonSyncTimer`, elevación de prioridad para notificaciones críticas en `Fsm.qml`, y creación del singleton `States.qml` registrado en `qmldir`.
+- 2026-11-05: Corrección de inconsistencias en telemetría de lectura/edición (evitado que `PreInvocation` sobrescriba herramientas activas con "pensando" en menos de 50ms; nombres base limpios en Waybar) y persistencia blindada de cuestionarios interactivos `AskUserQuestion` en Island y JSON.
 

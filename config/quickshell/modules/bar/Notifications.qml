@@ -1,5 +1,4 @@
 import Quickshell
-import Quickshell.Io
 import QtQuick
 import "../.."
 
@@ -8,6 +7,11 @@ Item {
     width: row.width
     height: 26
 
+    readonly property bool hasUnread: Notifs.unreadCount > 0
+    readonly property bool isDnd: Notifs.dnd
+
+    signal clicked()
+
     Row {
         id: row
         spacing: 3
@@ -15,12 +19,12 @@ Item {
 
         Text {
             id: notifIcon
-            font.family: Theme.iconFont
+            font.family: notifRoot.isDnd ? Theme.font : Theme.iconFont
             font.pixelSize: Theme.fontSizeLg
-            color: Theme.text
-            text: "\ue967"
+            color: notifRoot.isDnd ? Theme.muted : (notifRoot.hasUnread ? Theme.amber : Theme.text)
+            text: notifRoot.isDnd ? "\uf070" : (notifRoot.hasUnread ? "\ue920" : "\ue91f")
             anchors.verticalCenter: parent.verticalCenter
-            Behavior on color { ColorAnimation { duration: 200 } }
+            Behavior on color { ColorAnimation { duration: 150 } }
         }
 
         Text {
@@ -28,81 +32,34 @@ Item {
             font.family: Theme.font
             font.pixelSize: Theme.fontSizeLg
             color: Theme.amber
-            visible: opacity > 0
-            opacity: 0
+            visible: notifRoot.hasUnread
+            text: Notifs.unreadCount.toString()
             anchors.verticalCenter: parent.verticalCenter
-            Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutQuad } }
         }
     }
 
-    // Animación de pulso al llegar notificaciones nuevas
+    // Pulso al cambiar número de no leídas
+    Connections {
+        target: Notifs
+        function onUnreadCountChanged() {
+            if (Notifs.unreadCount > 0) {
+                bounceAnim.restart()
+            }
+        }
+    }
+
     SequentialAnimation {
         id: bounceAnim
         NumberAnimation { target: notifIcon; property: "scale"; to: 1.3; duration: 120; easing.type: Easing.OutBack }
         NumberAnimation { target: notifIcon; property: "scale"; to: 1.0; duration: 180; easing.type: Easing.OutElastic }
     }
 
-    // Click: escala de presión
-    SequentialAnimation {
-        id: pressAnim
-        NumberAnimation { target: notifRoot; property: "scale"; to: 0.88; duration: 80;  easing.type: Easing.InQuad  }
-        NumberAnimation { target: notifRoot; property: "scale"; to: 1.0;  duration: 150; easing.type: Easing.OutBack }
-    }
-
-    Process {
-        id: toggleProc
-        command: ["swaync-client", "-t", "-sw"]
-    }
-
     MouseArea {
         anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
         onClicked: {
-            pressAnim.start()
-            toggleProc.running = true
-            refreshTimer.restart()
-        }
-    }
-
-    Timer {
-        id: refreshTimer
-        interval: 200
-        repeat: false
-        onTriggered: {
-            if (!swayncCount.running) swayncCount.running = true
-        }
-    }
-
-    property int previousCount: 0
-
-    Process {
-        id: swayncCount
-        command: ["swaync-client", "-c"]
-        stdout: StdioCollector { id: notifCollector }
-        onExited: {
-            let count = parseInt(notifCollector.text.trim()) || 0
-            let hasNew = count > notifRoot.previousCount && notifRoot.previousCount >= 0
-            notifRoot.previousCount = count
-            if (count > 0) {
-                notifIcon.text     = "\ue920"
-                notifIcon.color    = Theme.amber
-                notifCount.text    = count.toString()
-                notifCount.opacity = 1
-                if (hasNew) bounceAnim.restart()
-            } else {
-                notifIcon.text     = "\ue91f"
-                notifIcon.color    = Theme.text
-                notifCount.opacity = 0
-            }
-        }
-    }
-
-    Timer {
-        interval: 2500
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!swayncCount.running) swayncCount.running = true
+            notifRoot.clicked()
+            // Si el dashboard está presente, se puede abrir la pestaña de notifs
         }
     }
 }

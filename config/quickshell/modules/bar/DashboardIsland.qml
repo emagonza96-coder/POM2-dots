@@ -84,9 +84,9 @@ Item {
     }
 
     // ==========================================
-    // 2. MONITOR DE NOTIFICACIONES (SWAYNC)
+    // 2. MONITOR DE NOTIFICACIONES (NOTIFS SINGLETON NATIVO)
     // ==========================================
-    property int unreadCount: 0
+    readonly property int unreadCount: Notifs.unreadCount
     property bool notifBounce: false
 
     function triggerNotifBounce() {
@@ -99,27 +99,12 @@ Item {
         NumberAnimation { target: avatarIcon; property: "scale"; to: 1.0; duration: 180; easing.type: Easing.OutElastic }
     }
 
-    Process {
-        id: swayncCountProc
-        command: ["swaync-client", "-c"]
-        stdout: StdioCollector { id: swayncCollector }
-        onExited: {
-            let count = parseInt(swayncCollector.text.trim()) || 0
-            if (count > islandRoot.unreadCount && islandRoot.unreadCount >= 0) {
+    Connections {
+        target: Notifs
+        function onUnreadCountChanged() {
+            if (Notifs.unreadCount > 0) {
                 islandRoot.triggerNotifBounce()
             }
-            islandRoot.unreadCount = count
-        }
-    }
-
-    Timer {
-        id: swayncPollTimer
-        interval: 2500
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!swayncCountProc.running) swayncCountProc.running = true
         }
     }
 

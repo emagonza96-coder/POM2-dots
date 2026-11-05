@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+import sys
+import os
+import json
+import time
+import difflib
+
+def get_config_target(agent):
+    home = os.path.expanduser("~")
+    if agent in ("claude", "claude-code"):
+        return os.path.join(home, ".claude", "settings.json")
+    elif agent in ("gemini", "gemini-cli"):
+        return os.path.join(home, ".gemini", "settings.json")
+    elif agent in ("opencode",):
+        return os.path.join(home, ".config", "opencode", "settings.json")
+    elif agent in ("codex",):
+        return os.path.join(home, ".codex", "settings.json")
+    return None
+
+def merge_hooks(agent, original_data, hook_path):
+    data = dict(original_data)
+    hook_cmd = f"{hook_path} --agent {agent}"
+    
+    if agent in ("claude", "claude-code", "opencode", "codex"):
+        hooks = data.get("hooks", {})
+        for event in ("PreToolUse", "PermissionRequest", "PostToolUse", "Stop"):
+            arr = list(hooks.get(event, []))
+            if hook_cmd not in arr:
+                arr.append(hook_cmd)
+            hooks[event] = arr
+        data["hooks"] = hooks
+    elif agent in ("gemini", "gemini-cli"):
+        hooks = data.get("hooks", {})
+        for event in ("BeforeTool", "AfterTool", "Stop"):
+            arr = list(hooks.get(event, []))
+            if hook_cmd not in arr:
+                arr.append(hook_cmd)
+            hooks[event] = arr
+        data["hooks"] = hooks
+        
+    return data
+
+def main():
+    agent = "claude"
+    action = "preview"
+    
+    for i, arg in enumerate(sys.argv):
+        if arg == "--agent" and i + 1 < len(sys.argv):
+            agent = sys.argv[i + 1]
+        elif arg in ("--apply", "--preview", "--check"):
+            action = arg[2:]
+
+    if action == "check":
+        res = {}
+        for ag in ("claude", "gemini", "opencode", "codex"):
+            target = get_config_target(ag)
+            installed = False
+            if target and os.path.exists(target):
+                try:
+                    with open(target, "r", encoding="utf-8") as f:
+                        installed = "pom2-hook" in f.read()
+                except Exception:
+                    pass
+            res[ag] = installed
+        print(json.dumps(res))
+        sys.exit(0)
+
+    if "--all" in sys.argv and action == "apply":
+        applied = []
+        for ag in ("claude", "gemini", "opencode", "codex"):
+            target_file = get_config_target(ag)
+            if target_file:
+                original_text = "{}\n"
+                original_json = {}
+                if os.path.exists(target_file):
+                    try:
+                        with open(target_file, "r", encoding="utf-8") as f:
+                            original_text = f.read()
+                            original_json = json.loads(original_text)
+                    except Exception:
+                        original_json = {}
+                merged_json = merge_hooks(ag, original_json, hook_path)
+                merged_text = json.dumps(merged_json, indent=2) + "\n"
+                os.makedirs(os.path.dirname(target_file), exist_ok=True)
+                with open(target_file, "w", encoding="utf-8") as f:
+                    f.write(merged_text)
+                applied.append(ag)
+        print(json.dumps({"success": True, "applied": applied}))
+        sys.exit(0)
+
+    target_file = get_config_target(agent)
+    if not target_file:
+        print(json.dumps({"error": f"Agente no soportado: {agent}"}))
+        sys.exit(1)
+
+    hook_path = os.path.expanduser("~/.config/quickshell/scripts/pom2-hook")
+    
+    original_text = "{}\n"
+    original_json = {}
+    if os.path.exists(target_file):
+        try:
+            with open(target_file, "r", encoding="utf-8") as f:
+                original_text = f.read()
+                original_json = json.loads(original_text)
+        except Exception as e:
+            original_json = {}
+
+    merged_json = merge_hooks(agent, original_json, hook_path)
+    merged_text = json.dumps(merged_json, indent=2) + "\n"
+
+    diff = "".join(difflib.unified_diff(
+        original_text.splitlines(keepends=True),
+        merged_text.splitlines(keepends=True),
+        fromfile=f"a/{os.path.basename(target_file)}",
+        tofile=f"b/{os.path.basename(target_file)}"
+    ))
+
+    if action == "preview":
+        print(json.dumps({
+            "target": target_file,
+            "has_changes": original_text != merged_text,
+            "diff": diff
+        }))
+    elif action == "apply":
+        if os.path.exists(target_file):
+            bak = f"{target_file}.bak.{int(time.time())}"
+            try:
+                with open(bak, "w", encoding="utf-8") as f:
+                    f.write(original_text)
+            except Exception:
+                pass
+        os.makedirs(os.path.dirname(target_file), exist_ok=True)
+        with open(target_file, "w", encoding="utf-8") as f:
+            f.write(merged_text)
+        print(json.dumps({"success": True, "target": target_file}))
+
+if __name__ == "__main__":
+    main()
+

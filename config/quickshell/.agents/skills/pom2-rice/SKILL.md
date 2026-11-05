@@ -40,9 +40,13 @@ Rojo crítico      #ff6b6b (solo batería baja/errores graves)
 ## Arquitectura actual
 ```
 ~/.config/quickshell/
-  Shell.qml  Theme.qml  qmldir
-  modules/bar/     Clock Weather Workspace Battery Volume Network Notifications
-  modules/popups/  NetworkPopup VolumePopup TacticalSlider TacticalVerticalSlider TacticalRing Dashboard (BluetoothPopup pendiente)
+  shell.qml (symlink Shell.qml)  Theme.qml  qmldir
+  bar/         Clock Weather Workspace Battery Volume Network NotifIndicator
+  island/      Island IslandBar Eye Companion NotifPopup PermissionCard ActivitySplit SummaryCard DiffView
+  island/tabs/ DashTab PerfTab MediaTab NotifsTab AgentTab
+  components/  Ring SegBar TacticalSlider TacticalVerticalSlider TacticalSpectrum SessionTabs
+  services/    Notifs AgentBridge Fsm Catalog SysStats
+  scripts/     pom2-hook pom2-hook-install pom2-agy-hook
 ```
 Fuente de verdad: `~/.config/...` (sistema vivo). El repo `~/POM2-dots` es el espejo versionado.
 
@@ -53,7 +57,7 @@ Fuente de verdad: `~/.config/...` (sistema vivo). El repo `~/POM2-dots` es el es
 - power-profiles-daemon sobre TLP. Papirus-Dark con carpetas verdes.
 - `recolor = false` en Zathura.
 - Seguridad/Privacidad y Sistema de KDE NO se rehacen en QML: se abren con `systemsettings` y se tematizan con Kvantum.
-- Dashboard: NO reintegrar slider de volumen ni toggles rápidos de sistema en pestaña 01 DASH (queda solo Brillo, Clima y botones de Sesión). El control de Spotify debe ser funcional completo con un visualizador táctico retro de audio.
+- Dashboard: NO reintegrar slider de volumen, notificaciones ni toggles rápidos en pestaña 01 DASH (queda solo Brillo, Clima y botones de Sesión 2x2; las notificaciones tienen su tab dedicado 04 NOTIF). El control de Spotify debe ser funcional completo con un visualizador táctico retro de audio.
 
 ## Fix de hardware vigente
 `/etc/modprobe.d/rtw88.conf` debe contener exactamente `options rtw88_core disable_lps_deep=Y` (el parámetro viejo `lps_deep_mode` NO existe y el kernel lo ignoraba). Si reaparece `failed to do dpk calibration` o hay resets abruptos, el siguiente paso es probar `pcie_aspm=off` como parámetro de arranque.

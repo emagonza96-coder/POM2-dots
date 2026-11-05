@@ -1,1 +1,7 @@
 singleton Theme 1.0 Theme.qml
+singleton States 1.0 island/States.qml
+singleton Notifs 1.0 services/Notifs.qml
+singleton AgentBridge 1.0 services/AgentBridge.qml
+singleton Fsm 1.0 services/Fsm.qml
+singleton Catalog 1.0 services/Catalog.qml
+singleton SysStats 1.0 services/SysStats.qml

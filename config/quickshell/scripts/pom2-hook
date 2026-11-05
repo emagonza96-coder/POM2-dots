@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+import sys
+import os
+import json
+import time
+import socket
+
+def get_runtime_sock():
+    if os.path.exists("/tmp/pom2.sock"):
+        return "/tmp/pom2.sock"
+    runtime = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    alt = os.path.join(runtime, "pom2.sock")
+    if os.path.exists(alt):
+        return alt
+    return "/tmp/pom2.sock"
+
+def normalize_payload(agent_id, raw_input):
+    try:
+        data = json.loads(raw_input) if raw_input.strip() else {}
+    except Exception:
+        data = {"raw": raw_input.strip()}
+
+    event_type = "PreToolUse"
+    blocking = False
+    payload = {}
+
+    hook_event = data.get("hook_event_name", "") or data.get("type", "")
+    tool_name = data.get("tool_name", "") or data.get("tool", "")
+
+    if tool_name == "AskUserQuestion" or "questions" in data.get("tool_input", {}):
+        event_type = "AskUserQuestion"
+        blocking = True
+        payload = data.get("tool_input", data)
+    elif hook_event == "PermissionRequest":
+        event_type = "PermissionRequest"
+        blocking = True
+        payload = data.get("tool_input", data)
+    elif hook_event == "Stop":
+        event_type = "Stop"
+        blocking = False
+        payload = data
+        if "transcript_path" in data:
+            payload["transcript_path"] = data["transcript_path"]
+    elif hook_event == "PostToolUse":
+        event_type = "PostToolUse"
+        payload = data.get("tool_input", data)
+    else:
+        if data.get("blocking", False) or "confirm" in str(data).lower():
+            event_type = "PermissionRequest"
+            blocking = True
+        payload = data.get("tool_input", data)
+
+    cwd = os.getcwd()
+    project = os.path.basename(cwd)
+
+    # Extracción de snippet de código para LiveCodeInspector (§13)
+    code_snippet = None
+    file_path = payload.get("file_path", "") or payload.get("path", "")
+    if file_path:
+        lang = os.path.splitext(file_path)[1].lstrip(".").upper() or "CODE"
+        snippet_lines = []
+        line_start = 1
+        new_str = payload.get("new_string", "") or payload.get("content", "")
+        old_str = payload.get("old_string", "")
+        if new_str:
+            lines = [l for l in new_str.splitlines() if l.strip()]
+            snippet_lines = lines[:2]
+        elif os.path.isabs(file_path) and os.path.exists(file_path):
+            try:
+                with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+                    for _ in range(2):
+                        line = f.readline()
+                        if not line: break
+                        snippet_lines.append(line.rstrip())
+            except Exception:
+                pass
+        elif os.path.exists(os.path.join(cwd, file_path)):
+            try:
+                with open(os.path.join(cwd, file_path), "r", encoding="utf-8", errors="ignore") as f:
+                    for _ in range(2):
+                        line = f.readline()
+                        if not line: break
+                        snippet_lines.append(line.rstrip())
+            except Exception:
+                pass
+
+        if snippet_lines:
+            code_snippet = {
+                "file_path": file_path,
+                "lang": lang,
+                "line_start": line_start,
+                "lines": snippet_lines,
+                "new_string": new_str,
+                "old_string": old_str
+            }
+
+    return {
+        "request_id": "req_" + hex(int(time.time() * 1000))[2:],
+        "session_id": f"sess_{os.getppid()}",
+        "agent_id": agent_id,
+        "project_name": project,
+        "cwd": cwd,
+        "terminal_pid": os.getppid(),
+        "term_program": os.environ.get("TERM_PROGRAM", "kitty"),
+        "window_id": os.environ.get("WINDOWID", ""),
+        "event_type": event_type,
+        "blocking": blocking,
+        "transcript_path": data.get("transcript_path", ""),
+        "tool_name": tool_name,
+        "payload": payload,
+        "code_snippet": code_snippet,
+        "timestamp": int(time.time())
+    }
+
+def main():
+    agent_id = "agent"
+    for i, arg in enumerate(sys.argv):
+        if arg == "--agent" and i + 1 < len(sys.argv):
+            agent_id = sys.argv[i + 1]
+
+    sock_path = get_runtime_sock()
+    if not os.path.exists(sock_path):
+        sys.exit(0)
+
+    try:
+        raw_input = sys.stdin.read()
+    except Exception:
+        raw_input = ""
+
+    canonical = normalize_payload(agent_id, raw_input)
+    blocking = canonical.get("blocking", False)
+
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(300.0 if blocking else 0.05)
+        s.connect(sock_path)
+        msg = (json.dumps(canonical) + "\n").encode("utf-8")
+        s.sendall(msg)
+
+        if blocking:
+            resp = b""
+            while b"\n" not in resp:
+                chunk = s.recv(1024)
+                if not chunk:
+                    break
+                resp += chunk
+            s.close()
+            line = resp.decode("utf-8", errors="ignore").strip()
+            if line:
+                try:
+                    dec = json.loads(line)
+                    decision = dec.get("decision", "allow")
+                    reason = dec.get("reason", "")
+                    updated = dec.get("updated_input")
+
+                    out = {
+                        "hookSpecificOutput": {
+                            "hookEventName": "PreToolUse",
+                            "permissionDecision": decision
+                        }
+                    }
+                    if reason:
+                        out["hookSpecificOutput"]["permissionDecisionReason"] = reason
+                    if updated:
+                        out["hookSpecificOutput"]["updatedInput"] = updated
+                    print(json.dumps(out))
+                except Exception:
+                    print('{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}')
+            else:
+                print('{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}')
+        else:
+            try:
+                s.recv(64)
+            except Exception:
+                pass
+            s.close()
+    except Exception:
+        if blocking:
+            print('{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}')
+        sys.exit(0)
+
+    sys.exit(0)
+
+if __name__ == "__main__":
+    main()

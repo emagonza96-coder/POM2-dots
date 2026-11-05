@@ -4,8 +4,50 @@ import os
 import json
 import time
 import subprocess
+import socket
 
-STATE_PATH = f"/run/user/{os.getuid()}/pom2-agent.json"
+STATE_PATH = "/tmp/pom2-agent.json"
+
+def notify_pom2_sock(event_type, payload_dict, blocking=False, session_id=None):
+    sock_path = "/tmp/pom2.sock"
+    if not os.path.exists(sock_path):
+        alt = f"/run/user/{os.getuid()}/pom2.sock"
+        if os.path.exists(alt):
+            sock_path = alt
+        else:
+            return None
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(0.05 if not blocking else 120.0)
+        s.connect(sock_path)
+        canonical = {
+            "request_id": "req_" + hex(int(time.time() * 1000))[2:],
+            "session_id": session_id or f"sess_{os.getppid()}",
+            "agent_id": "antigravity",
+            "project_name": os.path.basename(os.getcwd()),
+            "cwd": os.getcwd(),
+            "terminal_pid": os.getppid(),
+            "event_type": event_type,
+            "blocking": blocking,
+            "payload": payload_dict,
+            "timestamp": int(time.time())
+        }
+        s.sendall((json.dumps(canonical) + "\n").encode("utf-8"))
+        if blocking:
+            resp = b""
+            while b"\n" not in resp:
+                chunk = s.recv(1024)
+                if not chunk: break
+                resp += chunk
+            s.close()
+            return json.loads(resp.decode("utf-8").strip())
+        else:
+            try: s.recv(64)
+            except: pass
+            s.close()
+            return {"decision": "allow"}
+    except Exception:
+        return {"decision": "allow"}
 
 def get_current_data():
     if os.path.exists(STATE_PATH):
@@ -18,7 +60,7 @@ def get_current_data():
         "state": "idle",
         "tool": "",
         "category": "STANDBY",
-        "icon": "󰍛",
+        "icon": "󰄬",
         "target": "",
         "detail": "",
         "history": [],
@@ -47,7 +89,7 @@ def main():
             "state": "idle",
             "tool": "",
             "category": "STANDBY",
-            "icon": "󰍛",
+            "icon": "󰄬",
             "target": "Sin operación activa",
             "detail": "Esperando instrucciones del usuario",
             "history": [],
@@ -75,18 +117,28 @@ def main():
         except Exception:
             payload = {}
 
+    try:
+        with open("/home/emn/.config/quickshell/scripts/hook.log", "a") as lf:
+            tcall = payload.get("toolCall", {})
+            lf.write(f"{time.strftime('%X')} event={event} tool={tcall.get('name')} args={list(tcall.get('args', {}).keys())}\n")
+    except Exception:
+        pass
+
     data = get_current_data()
     now_str = time.strftime("%H:%M:%S")
 
     if event == "PreInvocation":
-        data["state"] = "thinking"
-        data["active"] = True
-        data["tool"] = "inference"
-        data["category"] = "INFERENCE"
-        data["icon"] = "󰈈"
-        data["target"] = "Analizando solicitud..."
-        data["detail"] = "Procesando contexto de la tarea y evaluando siguientes acciones."
-        save_data(data)
+        curr_tool = data.get("tool", "")
+        if not curr_tool or curr_tool in ("idle", "inference", "STANDBY"):
+            data["state"] = "thinking"
+            data["active"] = True
+            data["tool"] = "inference"
+            data["category"] = "INFERENCE"
+            data["icon"] = "󰈈"
+            data["target"] = "Analizando solicitud..."
+            data["detail"] = "Procesando contexto de la tarea y evaluando siguientes acciones."
+            save_data(data)
+            notify_pom2_sock("PreInvocation", {"tool_name": "Inference", "command": "Pensando..."})
         print("{}")
         return
 
@@ -98,41 +150,137 @@ def main():
         target = ""
         detail = ""
         category = "TOOL"
-        icon = "󰍛"
+        icon = "⚙"
+
+        conv_id = payload.get("conversationId", "")
 
         if tool_name == "run_command":
             cmd = args.get("CommandLine", "").strip()
+            bypass = args.get("BypassSandbox", False)
             category = "EXEC // SHELL"
             icon = "󰞷"
             target = cmd[:45] + ("..." if len(cmd) > 45 else "")
             detail = cmd
-        elif tool_name in ("replace_file_content", "multi_replace_file_content"):
-            fpath = args.get("TargetFile", "")
+
+            import re
+            is_destructive = bool(re.search(r'(^|\s)(rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force)|sudo|dd\s+|chmod\s+(-R\s+)?777|mkfs|>\s*/dev/|git\s+push\s+.*--force|git\s+reset\s+--hard)(\s|$)', cmd))
+
+            # Solo solicitar confirmación manual si requiere BypassSandbox o es destructivo
+            needs_permission = bypass or is_destructive
+
+            if needs_permission:
+                data["state"] = "waiting_permission"
+                data["active"] = True
+                data["tool"] = "Bash"
+                data["category"] = category
+                data["icon"] = icon
+                data["target"] = target
+                data["detail"] = detail
+                data["call_count"] = data.get("call_count", 0) + 1
+
+                history = data.get("history", [])
+                history.insert(0, {
+                    "time": now_str,
+                    "tool": "run_command",
+                    "category": "EXEC",
+                    "icon": icon,
+                    "target": target,
+                    "status": "pending"
+                })
+                data["history"] = history[:8]
+                save_data(data)
+
+                # Notificar a la Isla POM-2 la solicitud de permiso crítico
+                notify_pom2_sock("PermissionRequest", {
+                    "tool_name": "Bash",
+                    "command": cmd,
+                    "summary": args.get("toolSummary", ""),
+                    "bypass_sandbox": bypass,
+                    "file_path": ""
+                }, blocking=False, session_id=conv_id)
+
+                decision = "force_ask" if bypass else "ask"
+                print(json.dumps({
+                    "decision": decision,
+                    "reason": f"Comando requiere confirmación de usuario: {cmd[:60]}"
+                }))
+                return
+            else:
+                # Comandos normales en sandbox: telemetría fluida sin parpadeos de ventana
+                data["state"] = "working"
+                data["active"] = True
+                data["tool"] = "run_command"
+                data["category"] = category
+                data["icon"] = icon
+                data["target"] = target
+                data["detail"] = detail
+                data["call_count"] = data.get("call_count", 0) + 1
+
+                history = data.get("history", [])
+                history.insert(0, {
+                    "time": now_str,
+                    "tool": "run_command",
+                    "category": "EXEC",
+                    "icon": icon,
+                    "target": target,
+                    "status": "running"
+                })
+                data["history"] = history[:8]
+                save_data(data)
+
+                notify_pom2_sock("PreToolUse", {
+                    "tool_name": "Bash",
+                    "command": cmd,
+                    "summary": args.get("toolSummary", ""),
+                    "file_path": ""
+                }, blocking=False, session_id=conv_id)
+
+                print(json.dumps({"decision": "allow"}))
+                return
+
+        elif tool_name in ("edit_file", "replace_file_content", "multi_replace_file_content"):
+            fpath = args.get("Path", "") or args.get("TargetFile", "")
             fname = os.path.basename(fpath) if fpath else "archivo"
             category = "CODE // EDIT"
-            icon = "󰏫"
+            icon = "✎"
             target = fname
-            detail = args.get("Description", fpath)
-            # Registrar archivo modificado
+            detail = fpath
             files = data.get("files_modified", [])
             if fname and fname not in files:
                 files.append(fname)
             data["files_modified"] = files[-10:]
-        elif tool_name == "write_to_file":
-            fpath = args.get("TargetFile", "")
+
+            old_str = args.get("Target", "")
+            new_str = args.get("Replacement", "")
+            additions = len(new_str.splitlines()) if new_str else 0
+            deletions = len(old_str.splitlines()) if old_str else 0
+            diff_text = f"--- a/{fname}\n+++ b/{fname}\n@@ -1,{deletions or 1} +1,{additions or 1} @@\n" + \
+                "\n".join("-" + l for l in old_str.splitlines()[:6]) + ("\n..." if len(old_str.splitlines()) > 6 else "") + "\n" + \
+                "\n".join("+" + l for l in new_str.splitlines()[:6]) + ("\n..." if len(new_str.splitlines()) > 6 else "")
+
+        elif tool_name in ("write_file", "write_to_file"):
+            fpath = args.get("Path", "") or args.get("TargetFile", "")
             fname = os.path.basename(fpath) if fpath else "archivo"
             category = "FILE // CREATE"
             icon = "󰈔"
             target = fname
-            detail = args.get("Description", fpath)
+            detail = fpath
             files = data.get("files_modified", [])
             if fname and fname not in files:
                 files.append(fname)
             data["files_modified"] = files[-10:]
-        elif tool_name == "view_file":
-            fpath = args.get("AbsolutePath", "")
+
+            old_str = ""
+            new_str = args.get("Content", "")
+            additions = len(new_str.splitlines()) if new_str else 0
+            deletions = 0
+            diff_text = f"--- /dev/null\n+++ b/{fname}\n@@ -0,0 +1,{additions or 1} @@\n" + \
+                "\n".join("+" + l for l in new_str.splitlines()[:6]) + ("\n..." if len(new_str.splitlines()) > 6 else "")
+
+        elif tool_name in ("read_file", "view_file"):
+            fpath = args.get("Path", "") or args.get("AbsolutePath", "")
             category = "READ // INSPECT"
-            icon = "󰈙"
+            icon = "📄"
             target = os.path.basename(fpath) if fpath else "archivo"
             detail = fpath
         elif tool_name in ("grep_search", "list_dir"):
@@ -147,14 +295,32 @@ def main():
             q = args.get("query", "") or args.get("Url", "")
             target = f"web '{q[:25]}'"
             detail = q
-        elif tool_name == "ask_question":
+        elif tool_name in ("ask_question", "AskUserQuestion"):
             category = "USER // INPUT"
             icon = "󰘥"
             target = "Cuestionario de usuario"
             detail = "Esperando decisión del usuario"
+            questions = args.get("questions", [])
+            data["state"] = "waiting_input"
+            data["active"] = True
+            data["tool"] = "AskUserQuestion"
+            data["category"] = category
+            data["icon"] = icon
+            data["target"] = target
+            data["detail"] = detail
+            data["questions"] = questions
+            data["call_count"] = data.get("call_count", 0) + 1
+            save_data(data)
+            notify_pom2_sock("AskUserQuestion", {
+                "questions": questions,
+                "tool_name": "AskUserQuestion",
+                "command": "Cuestionario interactivo"
+            }, blocking=False)
+            print(json.dumps({"decision": "allow"}))
+            return
         else:
             category = "TOOL // CUSTOM"
-            icon = "󰍛"
+            icon = "⚙"
             target = tool_name
             detail = str(args)[:60]
 
@@ -166,6 +332,12 @@ def main():
         data["target"] = target
         data["detail"] = detail
         data["call_count"] = data.get("call_count", 0) + 1
+        data["file_path"] = locals().get("fpath", "")
+        data["old_string"] = locals().get("old_str", "")
+        data["new_string"] = locals().get("new_str", "")
+        data["diff_additions"] = locals().get("additions", 0)
+        data["diff_deletions"] = locals().get("deletions", 0)
+        data["diff"] = locals().get("diff_text", "")
 
         history = data.get("history", [])
         history.insert(0, {
@@ -179,32 +351,56 @@ def main():
         data["history"] = history[:8]
         save_data(data)
 
-        # PreToolUse requiere decision: allow
+        tool_payload = {
+            "tool_name": tool_name,
+            "command": detail or target,
+            "file_path": locals().get("fpath", ""),
+            "old_string": locals().get("old_str", ""),
+            "new_string": locals().get("new_str", ""),
+            "diff_additions": locals().get("additions", 0),
+            "diff_deletions": locals().get("deletions", 0),
+            "diff": locals().get("diff_text", "")
+        }
+        notify_pom2_sock("PreToolUse", tool_payload, session_id=conv_id)
+
         print(json.dumps({"decision": "allow"}))
         return
 
     elif event == "PostToolUse":
+        conv_id = payload.get("conversationId", "")
+        tcall = payload.get("toolCall", {})
+        tname = tcall.get("name", "tool")
+        err = payload.get("error")
         history = data.get("history", [])
         if history:
-            err = payload.get("error")
             if err:
                 history[0]["status"] = "error"
             else:
                 history[0]["status"] = "ok"
             data["history"] = history
         save_data(data)
+        notify_pom2_sock("PostToolUse", {
+            "tool_name": "Bash" if tname == "run_command" else tname,
+            "status": "error" if err else "ok",
+            "stdout": payload.get("stdout", "") or ("Error: " + str(err) if err else "✓ PASSED"),
+            "command": data.get("detail", "")
+        }, session_id=conv_id)
         print("{}")
         return
 
     elif event == "Stop":
-        data["state"] = "finished"
+        data["state"] = "idle"
         data["active"] = False
-        data["tool"] = "idle"
+        data["tool"] = ""
         data["category"] = "STANDBY"
         data["icon"] = "󰄬"
-        data["target"] = "Tarea completada"
+        data["target"] = ""
         data["detail"] = "Sesión finalizada. En espera de nuevas instrucciones."
+        data["old_string"] = ""
+        data["new_string"] = ""
+        data["diff"] = ""
         save_data(data)
+        notify_pom2_sock("Stop", {"summary": "Tarea completada con éxito", "tool_name": ""})
 
         try:
             subprocess.Popen([

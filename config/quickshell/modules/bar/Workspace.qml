@@ -91,7 +91,7 @@ Row {
             clip: true
 
             readonly property var wsApps: wsRoot.clientsMap[modelData.id] || []
-            readonly property bool isFocused: Hyprland.focusedWorkspace?.id === modelData.id
+            readonly property bool isFocused: (Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : -1) === modelData.id
             readonly property bool isHovered: wsMouse.containsMouse
             readonly property bool isExpanded: isHovered && wsApps.length > 0
             readonly property bool shouldCollapse: wsRoot.hoveredHasApps && wsRoot.hoveredWsId !== -1 && wsRoot.hoveredWsId !== modelData.id

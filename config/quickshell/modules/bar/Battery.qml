@@ -25,7 +25,7 @@ Item {
     readonly property color iconColor:
         charging       ? Theme.accent :
         level > 50     ? Theme.accent :
-        level > 20     ? Theme.amber  : Theme.red
+        level > 20     ? Theme.amber  : Theme.danger
 
     property string timeText: {
         let secs = charging ? battery.timeToFull : battery.timeToEmpty
