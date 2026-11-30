@@ -60,17 +60,29 @@ Row {
 
     Timer {
         id: refreshTimer
-        interval: 2000
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: clientsProc.running = true
+        interval: 100
+        running: false
+        repeat: false
+        onTriggered: {
+            if (!clientsProc.running) clientsProc.running = true
+        }
+    }
+
+    Component.onCompleted: {
+        clientsProc.running = true
     }
 
     Connections {
         target: Hyprland
         function onFocusedWorkspaceChanged() {
-            clientsProc.running = true
+            refreshTimer.restart()
+        }
+        function onRawEvent(event) {
+            if (!event) return
+            let n = event.name
+            if (n === "openwindow" || n === "closewindow" || n === "movewindow" || n === "movewindowv2" || n === "workspace" || n === "workspacev2") {
+                refreshTimer.restart()
+            }
         }
     }
 

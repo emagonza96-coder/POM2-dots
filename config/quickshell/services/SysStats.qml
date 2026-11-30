@@ -34,9 +34,11 @@ Item {
         if (activeClients > 0) activeClients--
     }
 
+    readonly property string sysTelemetryPath: Qt.resolvedUrl("../modules/popups/system_telemetry.py").toString().replace(/^file:\/\//, "")
+
     Process {
         id: proc
-        command: ["/home/emn/.config/quickshell/modules/popups/system_telemetry.py"]
+        command: [sysStatsRoot.sysTelemetryPath]
         stdout: StdioCollector { id: collector }
         onExited: {
             try {

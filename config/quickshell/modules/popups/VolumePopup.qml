@@ -7,6 +7,7 @@ import "../../components"
 
 PopupWindow {
     id: popup
+    readonly property string audioCtlPath: Qt.resolvedUrl("audio_ctl.py").toString().replace(/^file:\/\//, "")
     property var parentAnchor
     anchor.item: parentAnchor
     anchor.edges: Edges.Bottom
@@ -273,14 +274,7 @@ PopupWindow {
 
                                 // Esquinas tácticas iluminadas
                                 readonly property color cornerColor: isDefault ? Theme.accent : Theme.border
-                                Rectangle { width: 5; height: 1; color: sinkCard.cornerColor; anchors.top: parent.top; anchors.left: parent.left }
-                                Rectangle { width: 1; height: 5; color: sinkCard.cornerColor; anchors.top: parent.top; anchors.left: parent.left }
-                                Rectangle { width: 5; height: 1; color: sinkCard.cornerColor; anchors.top: parent.top; anchors.right: parent.right }
-                                Rectangle { width: 1; height: 5; color: sinkCard.cornerColor; anchors.top: parent.top; anchors.right: parent.right }
-                                Rectangle { width: 5; height: 1; color: sinkCard.cornerColor; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                                Rectangle { width: 1; height: 5; color: sinkCard.cornerColor; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                                Rectangle { width: 5; height: 1; color: sinkCard.cornerColor; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                                Rectangle { width: 1; height: 5; color: sinkCard.cornerColor; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                                TacticalCorners { cornerColor: sinkCard.cornerColor }
 
                                 Column {
                                     id: sinkCol
@@ -383,7 +377,7 @@ PopupWindow {
                                                 cursorShape: sinkCard.isDefault ? Qt.ArrowCursor : Qt.PointingHandCursor
                                                 onClicked: {
                                                     if (!sinkCard.isDefault) {
-                                                        cmdProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "set-master-sink", sinkCard.sinkName])
+                                                        cmdProc.exec([popup.audioCtlPath, "set-master-sink", sinkCard.sinkName])
                                                         popup.masterSinkName = sinkCard.sinkName
                                                         refreshTimer.restart()
                                                     }
@@ -422,7 +416,7 @@ PopupWindow {
                                                 cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
                                                     sinkCard.sinkMuted = !sinkCard.sinkMuted
-                                                    cmdProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "toggle-sink-mute", sinkCard.sinkName])
+                                                    cmdProc.exec([popup.audioCtlPath, "toggle-sink-mute", sinkCard.sinkName])
                                                     refreshTimer.restart()
                                                 }
                                             }
@@ -438,11 +432,11 @@ PopupWindow {
                                             muted: sinkCard.sinkMuted
                                             onMoved: (val) => {
                                                 sinkCard.sinkVol = val
-                                                cmdProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "set-sink-volume", sinkCard.sinkName, val.toFixed(2)])
+                                                cmdProc.exec([popup.audioCtlPath, "set-sink-volume", sinkCard.sinkName, val.toFixed(2)])
                                             }
                                             onCommitted: (val) => {
                                                 sinkCard.sinkVol = val
-                                                cmdProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "set-sink-volume", sinkCard.sinkName, val.toFixed(2)])
+                                                cmdProc.exec([popup.audioCtlPath, "set-sink-volume", sinkCard.sinkName, val.toFixed(2)])
                                                 refreshTimer.restart()
                                             }
                                         }
@@ -493,14 +487,7 @@ PopupWindow {
                             border.width: 1
                             visible: popup.appsList.length === 0
 
-                            Rectangle { width: 4; height: 1; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                            Rectangle { width: 1; height: 4; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                            Rectangle { width: 4; height: 1; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                            Rectangle { width: 1; height: 4; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                            Rectangle { width: 4; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                            Rectangle { width: 1; height: 4; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                            Rectangle { width: 4; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                            Rectangle { width: 1; height: 4; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                            TacticalCorners { cornerLength: 4 }
 
                             Text {
                                 anchors.centerIn: parent
@@ -524,14 +511,7 @@ PopupWindow {
                                 border.width: 1
 
                                 // Esquinas tácticas iluminadas
-                                Rectangle { width: 5; height: 1; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                                Rectangle { width: 1; height: 5; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                                Rectangle { width: 5; height: 1; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                                Rectangle { width: 1; height: 5; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                                Rectangle { width: 5; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                                Rectangle { width: 1; height: 5; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                                Rectangle { width: 5; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                                Rectangle { width: 1; height: 5; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                                TacticalCorners {}
 
                                 readonly property int appId: modelData.id
                                 readonly property string appName: modelData.name
@@ -705,7 +685,7 @@ PopupWindow {
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
                                                 onClicked: {
-                                                    cmdProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "move-app-sink", appCard.appId.toString(), modelData.name])
+                                                    cmdProc.exec([popup.audioCtlPath, "move-app-sink", appCard.appId.toString(), modelData.name])
                                                     popup.selectedAppForSinkMenu = -1
                                                     refreshTimer.restart()
                                                 }
@@ -746,7 +726,7 @@ PopupWindow {
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
                                                 appCard.appMuted = !appCard.appMuted
-                                                cmdProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "toggle-app-mute", appCard.appId.toString()])
+                                                cmdProc.exec([popup.audioCtlPath, "toggle-app-mute", appCard.appId.toString()])
                                                 refreshTimer.restart()
                                             }
                                         }
@@ -763,11 +743,11 @@ PopupWindow {
                                         muted: appCard.appMuted
                                         onMoved: (val) => {
                                             appCard.appVol = val
-                                            cmdProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "set-app-volume", appCard.appId.toString(), val.toFixed(2)])
+                                            cmdProc.exec([popup.audioCtlPath, "set-app-volume", appCard.appId.toString(), val.toFixed(2)])
                                         }
                                         onCommitted: (val) => {
                                             appCard.appVol = val
-                                            cmdProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "set-app-volume", appCard.appId.toString(), val.toFixed(2)])
+                                            cmdProc.exec([popup.audioCtlPath, "set-app-volume", appCard.appId.toString(), val.toFixed(2)])
                                             refreshTimer.restart()
                                         }
                                     }
@@ -811,14 +791,7 @@ PopupWindow {
 
                         // Esquinas tácticas iluminadas
                         readonly property color cornerColor: popup.btPowered ? Theme.accent : Theme.border
-                        Rectangle { width: 5; height: 1; color: btAdapterCard.cornerColor; anchors.top: parent.top; anchors.left: parent.left }
-                        Rectangle { width: 1; height: 5; color: btAdapterCard.cornerColor; anchors.top: parent.top; anchors.left: parent.left }
-                        Rectangle { width: 5; height: 1; color: btAdapterCard.cornerColor; anchors.top: parent.top; anchors.right: parent.right }
-                        Rectangle { width: 1; height: 5; color: btAdapterCard.cornerColor; anchors.top: parent.top; anchors.right: parent.right }
-                        Rectangle { width: 5; height: 1; color: btAdapterCard.cornerColor; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                        Rectangle { width: 1; height: 5; color: btAdapterCard.cornerColor; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                        Rectangle { width: 5; height: 1; color: btAdapterCard.cornerColor; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                        Rectangle { width: 1; height: 5; color: btAdapterCard.cornerColor; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                        TacticalCorners { cornerColor: btAdapterCard.cornerColor }
 
                         Row {
                             anchors.fill: parent
@@ -891,7 +864,7 @@ PopupWindow {
                                         if (!popup.btPowered) {
                                             popup.btDiscovering = false
                                         }
-                                        btActionProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "bt-power", nextState])
+                                        btActionProc.exec([popup.audioCtlPath, "bt-power", nextState])
                                         btRefreshTimer.restart()
                                     }
                                 }
@@ -911,14 +884,7 @@ PopupWindow {
 
                         // Esquinas tácticas iluminadas
                         readonly property color cornerColor: popup.btDiscovering ? Theme.amber : (searchMouse.containsMouse ? Theme.accent : Theme.border)
-                        Rectangle { width: 5; height: 1; color: btSearchBtn.cornerColor; anchors.top: parent.top; anchors.left: parent.left }
-                        Rectangle { width: 1; height: 5; color: btSearchBtn.cornerColor; anchors.top: parent.top; anchors.left: parent.left }
-                        Rectangle { width: 5; height: 1; color: btSearchBtn.cornerColor; anchors.top: parent.top; anchors.right: parent.right }
-                        Rectangle { width: 1; height: 5; color: btSearchBtn.cornerColor; anchors.top: parent.top; anchors.right: parent.right }
-                        Rectangle { width: 5; height: 1; color: btSearchBtn.cornerColor; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                        Rectangle { width: 1; height: 5; color: btSearchBtn.cornerColor; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                        Rectangle { width: 5; height: 1; color: btSearchBtn.cornerColor; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                        Rectangle { width: 1; height: 5; color: btSearchBtn.cornerColor; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                        TacticalCorners { cornerColor: btSearchBtn.cornerColor }
 
                         Behavior on color { ColorAnimation { duration: 120 } }
                         Behavior on border.color { ColorAnimation { duration: 150 } }
@@ -955,13 +921,13 @@ PopupWindow {
                             onClicked: {
                                 if (popup.btDiscovering) {
                                     popup.btDiscovering = false
-                                    btActionProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "bt-scan", "off"])
+                                    btActionProc.exec([popup.audioCtlPath, "bt-scan", "off"])
                                 } else {
                                     if (!popup.btPowered) {
                                         popup.btPowered = true
                                     }
                                     popup.btDiscovering = true
-                                    btActionProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "bt-scan", "on"])
+                                    btActionProc.exec([popup.audioCtlPath, "bt-scan", "on"])
                                 }
                                 btRefreshTimer.restart()
                             }
@@ -991,14 +957,7 @@ PopupWindow {
                             border.width: 1
                             visible: popup.btPairedDevices.length === 0
 
-                            Rectangle { width: 4; height: 1; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                            Rectangle { width: 1; height: 4; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                            Rectangle { width: 4; height: 1; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                            Rectangle { width: 1; height: 4; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                            Rectangle { width: 4; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                            Rectangle { width: 1; height: 4; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                            Rectangle { width: 4; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                            Rectangle { width: 1; height: 4; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                            TacticalCorners { cornerLength: 4 }
 
                             Text {
                                 anchors.centerIn: parent
@@ -1031,14 +990,7 @@ PopupWindow {
 
                                 // Esquinas tácticas iluminadas
                                 readonly property color cornerColor: isConnected ? Theme.accent : (isConnecting ? Theme.amber : Theme.border)
-                                Rectangle { width: 5; height: 1; color: pairedDevCard.cornerColor; anchors.top: parent.top; anchors.left: parent.left }
-                                Rectangle { width: 1; height: 5; color: pairedDevCard.cornerColor; anchors.top: parent.top; anchors.left: parent.left }
-                                Rectangle { width: 5; height: 1; color: pairedDevCard.cornerColor; anchors.top: parent.top; anchors.right: parent.right }
-                                Rectangle { width: 1; height: 5; color: pairedDevCard.cornerColor; anchors.top: parent.top; anchors.right: parent.right }
-                                Rectangle { width: 5; height: 1; color: pairedDevCard.cornerColor; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                                Rectangle { width: 1; height: 5; color: pairedDevCard.cornerColor; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                                Rectangle { width: 5; height: 1; color: pairedDevCard.cornerColor; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                                Rectangle { width: 1; height: 5; color: pairedDevCard.cornerColor; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                                TacticalCorners { cornerColor: pairedDevCard.cornerColor }
 
                                 Behavior on color { ColorAnimation { duration: 150 } }
                                 Behavior on border.color { ColorAnimation { duration: 150 } }
@@ -1186,11 +1138,11 @@ PopupWindow {
                                                 if (pairedDevCard.isConnecting) return
 
                                                 if (pairedDevCard.isConnected) {
-                                                    btActionProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "bt-disconnect", pairedDevCard.devMac])
+                                                    btActionProc.exec([popup.audioCtlPath, "bt-disconnect", pairedDevCard.devMac])
                                                     btRefreshTimer.restart()
                                                 } else {
                                                     popup.connectingMac = pairedDevCard.devMac
-                                                    btActionProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "bt-connect", pairedDevCard.devMac])
+                                                    btActionProc.exec([popup.audioCtlPath, "bt-connect", pairedDevCard.devMac])
                                                 }
                                             }
                                         }
@@ -1245,14 +1197,7 @@ PopupWindow {
                             border.width: 1
                             visible: popup.btAvailableDevices.length === 0
 
-                            Rectangle { width: 4; height: 1; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                            Rectangle { width: 1; height: 4; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                            Rectangle { width: 4; height: 1; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                            Rectangle { width: 1; height: 4; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                            Rectangle { width: 4; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                            Rectangle { width: 1; height: 4; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                            Rectangle { width: 4; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                            Rectangle { width: 1; height: 4; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                            TacticalCorners { cornerLength: 4 }
 
                             Row {
                                 anchors.centerIn: parent
@@ -1297,14 +1242,7 @@ PopupWindow {
 
                                 // Esquinas tácticas iluminadas
                                 readonly property color cornerColor: isConnecting ? Theme.amber : Theme.border
-                                Rectangle { width: 5; height: 1; color: availDevCard.cornerColor; anchors.top: parent.top; anchors.left: parent.left }
-                                Rectangle { width: 1; height: 5; color: availDevCard.cornerColor; anchors.top: parent.top; anchors.left: parent.left }
-                                Rectangle { width: 5; height: 1; color: availDevCard.cornerColor; anchors.top: parent.top; anchors.right: parent.right }
-                                Rectangle { width: 1; height: 5; color: availDevCard.cornerColor; anchors.top: parent.top; anchors.right: parent.right }
-                                Rectangle { width: 5; height: 1; color: availDevCard.cornerColor; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                                Rectangle { width: 1; height: 5; color: availDevCard.cornerColor; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                                Rectangle { width: 5; height: 1; color: availDevCard.cornerColor; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                                Rectangle { width: 1; height: 5; color: availDevCard.cornerColor; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                                TacticalCorners { cornerColor: availDevCard.cornerColor }
 
                                 Behavior on color { ColorAnimation { duration: 150 } }
                                 Behavior on border.color { ColorAnimation { duration: 150 } }
@@ -1400,7 +1338,7 @@ PopupWindow {
                                                 if (availDevCard.isConnecting) return
 
                                                 popup.connectingMac = availDevCard.devMac
-                                                btActionProc.exec(["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "bt-pair-connect", availDevCard.devMac])
+                                                btActionProc.exec([popup.audioCtlPath, "bt-pair-connect", availDevCard.devMac])
                                             }
                                         }
                                     }
@@ -1430,7 +1368,7 @@ PopupWindow {
     // Proceso de estado de Audio
     Process {
         id: statusProc
-        command: ["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "status"]
+        command: [popup.audioCtlPath, "status"]
         stdout: StdioCollector { id: statusCollector }
         onExited: {
             try {
@@ -1453,7 +1391,7 @@ PopupWindow {
     // Proceso de estado de Bluetooth
     Process {
         id: btStatusProc
-        command: ["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "bt-status"]
+        command: [popup.audioCtlPath, "bt-status"]
         stdout: StdioCollector { id: btCollector }
         onExited: {
             try {

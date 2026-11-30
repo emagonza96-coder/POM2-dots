@@ -41,6 +41,14 @@ Item {
     // Chat integrado (§11)
     property string chatStreamText: ""
     property bool isChatStreaming: false
+    property string pendingChatPrompt: ""
+
+    function sendDroppedQuery(filePath, query) {
+        if (!query || !query.trim()) return
+        pendingChatPrompt = "Archivo: " + (filePath || "") + "\nConsulta: " + query.trim()
+        droppedFile = null
+        Fsm.chatOpen = true
+    }
 
     // Drag & Drop archivo arrastrado (§10.3)
     property var droppedFile: null
@@ -145,6 +153,7 @@ Item {
     }
 
     readonly property string socketPath: "/tmp/pom2.sock"
+    readonly property string scriptsDir: Qt.resolvedUrl("../scripts").toString().replace(/^file:\/\//, "")
 
     Process {
         id: symlinkProc
@@ -155,14 +164,14 @@ Item {
     Process {
         id: syncAgentJsonProc
         command: ["cat", "/tmp/pom2-agent.json"]
-        stdout: StdioCollector {
-            id: syncAgentJsonCollector
-            onTextChanged: {
-                let raw = syncAgentJsonCollector.text.trim()
-                if (!raw) return
-                try {
-                    let d = JSON.parse(raw)
-                    if (d && (d.state === "working" || d.state === "waiting_input" || d.state === "waiting_permission" || d.active)) {
+        stdout: StdioCollector { id: syncAgentJsonCollector }
+        onExited: (code) => {
+            if (code !== 0) return
+            let raw = syncAgentJsonCollector.text.trim()
+            if (!raw) return
+            try {
+                let d = JSON.parse(raw)
+                if (d && (d.state === "working" || d.state === "waiting_input" || d.state === "waiting_permission" || d.active)) {
                         bridgeRoot.currentAgent = "antigravity"
                         bridgeRoot.isAgentWorking = true
                         if (d.surface) bridgeRoot.currentSurface = d.surface
@@ -285,14 +294,13 @@ Item {
                         bridgeRoot.pendingRequests = []
                     }
                 } catch(e) {}
-            }
         }
     }
 
     Timer {
         id: agentJsonSyncTimer
         interval: 1000
-        running: true
+        running: bridgeRoot.isAgentWorking || bridgeRoot.pendingRequests.length > 0 || Fsm.isHovered || bridgeRoot.lastStoppedSession !== null
         repeat: true
         onTriggered: {
             if (!syncAgentJsonProc.running) syncAgentJsonProc.running = true
@@ -319,7 +327,7 @@ Item {
         // Separar comandos encadenados multilínea (&&, ||, ;, \n)
         let rawLines = trimmed.split(/\s*&&\s*|\s*\|\|\s*|\s*;\s*|\n+/).filter(l => l.length > 0)
 
-        let isDestructive = /(^|\s)(rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force)|sudo|dd\s+|chmod\s+(-R\s+)?777|mkfs|>\s*\/dev\/|git\s+push\s+.*--force|git\s+reset\s+--hard)(\s|$)/.test(cmd)
+        let isDestructive = /(^|\s)(rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force)(\s|$)|sudo(\s|$)|dd\s+\S+|chmod\s+(-R\s+)?777(\s|$)|mkfs(\.\w+)?(\s|$)|>\s*\/dev\/(?!null\b)\S+|git\s+push\s+.*--force(\s|$)|git\s+reset\s+--hard(\s|$))/.test(cmd)
         let isModerate = /(^|\s)(npm\s+i|cargo\s+build|git\s+commit|mkdir|touch|mv|cp)(\s|$)/.test(cmd)
 
         let lvl = isDestructive ? "Destructive" : (isModerate ? "Moderate" : "Safe")
@@ -461,7 +469,7 @@ Item {
             let tPath = msg.transcript_path || (payload && payload.transcript_path) || ""
             if (tPath) {
                 transcriptProc.pendingSessionId = msg.session_id || ""
-                transcriptProc.command = ["/home/emn/.config/quickshell/scripts/pom2-transcript-tail.py", tPath]
+                transcriptProc.command = [bridgeRoot.scriptsDir + "/pom2-transcript-tail.py", tPath]
                 transcriptProc.running = true
             }
         }
@@ -644,37 +652,54 @@ Item {
         return true
     }
 
+    function markHandled(reqId) {
+        if (!reqId) return
+        let handled = bridgeRoot.handledRequestIds.slice()
+        if (!handled.includes(reqId)) {
+            handled.push(reqId)
+            if (handled.length > 100) handled = handled.slice(-100)
+            bridgeRoot.handledRequestIds = handled
+        }
+    }
+
+    function updateAgentJsonState(patchObj) {
+        let patchJson = JSON.stringify(patchObj)
+        cleanActionProc.running = false
+        cleanActionProc.command = [
+            "python3", "-c",
+            "import json, os, sys; p='/tmp/pom2-agent.json'; d=json.load(open(p)) if os.path.exists(p) else {}; d.update(json.loads(sys.argv[1])); tmp=p+'.tmp'; open(tmp,'w').write(json.dumps(d)); os.replace(tmp, p)",
+            patchJson
+        ]
+        cleanActionProc.running = true
+    }
+
+    function finishRequest(reqId, sockPayload, jsonPatch) {
+        let targetId = reqId || (currentRequest ? currentRequest.requestId : "")
+        if (!targetId) return false
+        markHandled(targetId)
+
+        let req = bridgeRoot.pendingRequests.find(r => r.requestId === targetId)
+        if (req && req.socket && req.socket.connected && sockPayload) {
+            try {
+                req.socket.write(JSON.stringify(sockPayload) + "\n")
+                req.socket.flush()
+                req.socket.connected = false
+            } catch(e) {}
+        }
+
+        removePendingRequest(targetId)
+        Fsm.cancelHover()
+        if (jsonPatch) updateAgentJsonState(jsonPatch)
+        return true
+    }
+
     // [ Allow ] (§9.2)
     function allow(reqId) {
-        let targetId = reqId || (currentRequest ? currentRequest.requestId : "")
-        if (targetId) {
-            let handled = bridgeRoot.handledRequestIds.slice()
-            if (!handled.includes(targetId)) handled.push(targetId)
-            bridgeRoot.handledRequestIds = handled
-
-            let req = bridgeRoot.pendingRequests.find(r => r.requestId === targetId)
-            if (req && req.socket && req.socket.connected) {
-                try {
-                    req.socket.write(JSON.stringify({ decision: "allow", reason: "Allowed from POM-2 island" }) + "\n")
-                    req.socket.flush()
-                    req.socket.connected = false
-                } catch(e) {}
-            }
-
-            removePendingRequest(targetId)
-            Fsm.cancelHover()
-
-            if (!cleanActionProc.running) {
-                cleanActionProc.command = [
-                    "bash", "-c",
-                    "python3 -c 'import json, os; p=\"/tmp/pom2-decision.json\"; json.dump({\"decision\": \"allow\", \"reason\": \"Allowed from POM-2 island\"}, open(p+\".tmp\",\"w\")); os.replace(p+\".tmp\", p)' ; " +
-                    "python3 -c 'import json, os; p=\"/tmp/pom2-agent.json\"; d=json.load(open(p)) if os.path.exists(p) else {}; d[\"state\"]=\"working\"; d[\"tool\"]=\"run_command\"; json.dump(d, open(p+\".tmp\",\"w\")); os.replace(p+\".tmp\", p)'"
-                ]
-                cleanActionProc.running = true
-            }
-            return true
-        }
-        return false
+        return finishRequest(
+            reqId,
+            { decision: "allow", reason: "Allowed from POM-2 island" },
+            { state: "working", tool: "run_command" }
+        )
     }
 
     // [ Always ] (§9.2: almacena regla en memoria para auto-aprobar llamadas idénticas)
@@ -691,156 +716,77 @@ Item {
             })
             bridgeRoot.sessionRules = rules
         }
-        if (targetId) {
-            let handled = bridgeRoot.handledRequestIds.slice()
-            if (!handled.includes(targetId)) handled.push(targetId)
-            bridgeRoot.handledRequestIds = handled
-
-            if (req && req.socket && req.socket.connected) {
-                try {
-                    req.socket.write(JSON.stringify({ decision: "allow", remember_for_session: true, reason: "Always allowed from POM-2 island" }) + "\n")
-                    req.socket.flush()
-                    req.socket.connected = false
-                } catch(e) {}
-            }
-
-            removePendingRequest(targetId)
-            Fsm.cancelHover()
-
-            if (!cleanActionProc.running) {
-                cleanActionProc.command = [
-                    "bash", "-c",
-                    "python3 -c 'import json, os; p=\"/tmp/pom2-decision.json\"; json.dump({\"decision\": \"allow\", \"reason\": \"Always allowed from POM-2 island\"}, open(p+\".tmp\",\"w\")); os.replace(p+\".tmp\", p)' ; " +
-                    "python3 -c 'import json, os; p=\"/tmp/pom2-agent.json\"; d=json.load(open(p)) if os.path.exists(p) else {}; d[\"state\"]=\"working\"; d[\"tool\"]=\"run_command\"; json.dump(d, open(p+\".tmp\",\"w\")); os.replace(p+\".tmp\", p)'"
-                ]
-                cleanActionProc.running = true
-            }
-            return true
-        }
-        return false
+        return finishRequest(
+            targetId,
+            { decision: "allow", remember_for_session: true, reason: "Always allowed from POM-2 island" },
+            { state: "working", tool: "run_command" }
+        )
     }
 
     // [ Deny ] (§9.2)
     function deny(reqId, reasonText) {
-        let targetId = reqId || (currentRequest ? currentRequest.requestId : "")
         let r = reasonText || "Rejected by user from POM-2 island"
-        if (targetId) {
-            let handled = bridgeRoot.handledRequestIds.slice()
-            if (!handled.includes(targetId)) handled.push(targetId)
-            bridgeRoot.handledRequestIds = handled
-
-            let req = bridgeRoot.pendingRequests.find(r => r.requestId === targetId)
-            if (req && req.socket && req.socket.connected) {
-                try {
-                    req.socket.write(JSON.stringify({ decision: "deny", reason: r }) + "\n")
-                    req.socket.flush()
-                    req.socket.connected = false
-                } catch(e) {}
-            }
-
-            removePendingRequest(targetId)
-            Fsm.cancelHover()
-
-            if (!cleanActionProc.running) {
-                cleanActionProc.command = [
-                    "bash", "-c",
-                    "python3 -c 'import json, os; p=\"/tmp/pom2-decision.json\"; json.dump({\"decision\": \"deny\", \"reason\": \"Denegado desde la Isla POM-2\"}, open(p+\".tmp\",\"w\")); os.replace(p+\".tmp\", p)' ; " +
-                    "python3 -c 'import json, os; p=\"/tmp/pom2-agent.json\"; d=json.load(open(p)) if os.path.exists(p) else {}; d[\"state\"]=\"idle\"; d[\"active\"]=False; json.dump(d, open(p+\".tmp\",\"w\")); os.replace(p+\".tmp\", p)'"
-                ]
-                cleanActionProc.running = true
-            }
-            return true
-        }
-        return false
+        return finishRequest(
+            reqId,
+            { decision: "deny", reason: r },
+            { state: "idle", active: false }
+        )
     }
 
     // [ Terminal ] (§9.2: fallback limpio con foco a terminal)
     function terminal(reqId) {
-        let targetId = reqId || (currentRequest ? currentRequest.requestId : "")
-        let req = bridgeRoot.pendingRequests.find(r => r.requestId === targetId)
-
-        if (targetId) {
-            let handled = bridgeRoot.handledRequestIds.slice()
-            if (!handled.includes(targetId)) handled.push(targetId)
-            bridgeRoot.handledRequestIds = handled
-
-            if (req && req.socket && req.socket.connected) {
-                try {
-                    req.socket.write(JSON.stringify({ decision: "ask", reason: "Redirected to terminal by user" }) + "\n")
-                    req.socket.flush()
-                    req.socket.connected = false
-                } catch(e) {}
-            }
-
-            removePendingRequest(targetId)
-            Fsm.cancelHover()
-        }
-
-        let isCli = (bridgeRoot.currentSurface === "cli")
-        let focusTarget = isCli ? "--surface cli" : "--surface ide"
-        if (!cleanActionProc.running) {
-            cleanActionProc.command = [
-                "bash", "-c",
-                "python3 -c 'import json, os; p=\"/tmp/pom2-decision.json\"; json.dump({\"decision\": \"ask\", \"reason\": \"Redirigido a terminal/IDE\"}, open(p+\".tmp\",\"w\")); os.replace(p+\".tmp\", p)' ; " +
-                "python3 -c 'import json, os; p=\"/tmp/pom2-agent.json\"; d=json.load(open(p)) if os.path.exists(p) else {}; d[\"tool\"]=\"idle\"; d[\"questions\"]=[]; d[\"state\"]=\"idle\"; d[\"active\"]=False; json.dump(d, open(p+\".tmp\",\"w\")); os.replace(p+\".tmp\", p)' ; " +
-                "python3 /home/emn/.config/quickshell/scripts/pom2-sendkey.py --focus-only " + focusTarget
-            ]
-            cleanActionProc.running = true
-        }
+        finishRequest(
+            reqId,
+            { decision: "ask", reason: "Redirected to terminal by user" },
+            { tool: "idle", questions: [], state: "idle", active: false }
+        )
+        let surface = (bridgeRoot.currentSurface === "cli") ? "cli" : "ide"
+        sendKeyProc.running = false
+        sendKeyProc.command = [
+            "python3", bridgeRoot.scriptsDir + "/pom2-sendkey.py",
+            "--focus-only", "--surface", surface
+        ]
+        sendKeyProc.running = true
         return true
     }
 
     // [ Submit Cuestionario ] (§9.3: inyección de respuesta updatedInput)
     function answerQuestion(reqId, answers, optionNumber) {
         let targetId = reqId || (currentQuestion ? currentQuestion.requestId : "")
-        if (targetId) {
-            let handled = bridgeRoot.handledRequestIds.slice()
-            if (!handled.includes(targetId)) handled.push(targetId)
-            bridgeRoot.handledRequestIds = handled
+        if (!targetId) return false
 
-            let req = bridgeRoot.pendingRequests.find(r => r.requestId === targetId)
-            if (req && req.socket && req.socket.connected) {
-                try {
-                    req.socket.write(JSON.stringify({ decision: "allow", updated_input: answers }) + "\n")
-                    req.socket.flush()
-                    req.socket.connected = false
-                } catch(e) {}
-            }
+        finishRequest(
+            targetId,
+            { decision: "allow", updated_input: answers },
+            { tool: "idle", questions: [], state: "working", active: true }
+        )
 
-            removePendingRequest(targetId)
-            Fsm.cancelHover()
-
-            let ansStr = Array.isArray(answers) ? answers.join(", ") : String(answers || "")
-            let safeAns = ansStr.replace(/'/g, "'\\''")
-            let optNum = optionNumber || 1
-            let isIde = (bridgeRoot.currentSurface === "ide")
-            let sendkeyCmd = isIde ? "python3 /home/emn/.config/quickshell/scripts/pom2-sendkey.py --focus-only --surface ide --clipboard '" + safeAns + "'"
-                                   : "python3 /home/emn/.config/quickshell/scripts/pom2-sendkey.py --surface cli --option " + String(optNum) + " --clipboard '" + safeAns + "'"
-
-            if (!cleanActionProc.running) {
-                cleanActionProc.command = [
-                    "bash", "-c",
-                    "python3 -c 'import json, os; p=\"/tmp/pom2-agent.json\"; d=json.load(open(p)) if os.path.exists(p) else {}; d[\"tool\"]=\"idle\"; d[\"questions\"]=[]; d[\"state\"]=\"working\"; d[\"active\"]=True; json.dump(d, open(p+\".tmp\",\"w\")); os.replace(p+\".tmp\", p)' ; " +
-                    sendkeyCmd
-                ]
-                cleanActionProc.running = true
-            }
-            return true
+        let ansStr = Array.isArray(answers) ? answers.join(", ") : String(answers || "")
+        let optNum = String(optionNumber || 1)
+        let isIde = (bridgeRoot.currentSurface === "ide")
+        sendKeyProc.running = false
+        if (isIde) {
+            sendKeyProc.command = [
+                "python3", bridgeRoot.scriptsDir + "/pom2-sendkey.py",
+                "--focus-only", "--surface", "ide", "--clipboard", ansStr
+            ]
+        } else {
+            sendKeyProc.command = [
+                "python3", bridgeRoot.scriptsDir + "/pom2-sendkey.py",
+                "--surface", "cli", "--option", optNum, "--clipboard", ansStr
+            ]
         }
-        return false
+        sendKeyProc.running = true
+        return true
     }
 
     function dismissQuestion(reqId) {
         let targetId = reqId || (currentQuestion ? currentQuestion.requestId : "")
-        if (targetId) {
-            let handled = bridgeRoot.handledRequestIds.slice()
-            if (!handled.includes(targetId)) handled.push(targetId)
-            bridgeRoot.handledRequestIds = handled
-            removePendingRequest(targetId)
-            Fsm.cancelHover()
-            return true
-        }
-        return false
+        if (!targetId) return false
+        markHandled(targetId)
+        removePendingRequest(targetId)
+        Fsm.cancelHover()
+        return true
     }
 
     function rotateRequest(index) {

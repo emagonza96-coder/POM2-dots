@@ -202,7 +202,8 @@ Item {
 
                     onAccepted: {
                         if (text.trim().length > 0) {
-                            AgentBridge.droppedFile = null
+                            AgentBridge.sendDroppedQuery(dropCardRoot.filePath, text)
+                            text = ""
                         }
                     }
                 }

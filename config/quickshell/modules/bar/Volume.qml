@@ -78,9 +78,11 @@ Item {
         }
     }
 
+    readonly property string audioCtlPath: Qt.resolvedUrl("../popups/audio_ctl.py").toString().replace(/^file:\/\//, "")
+
     Process {
         id: volProcess
-        command: ["/home/emn/.config/quickshell/modules/popups/audio_ctl.py", "status"]
+        command: [volWrapper.audioCtlPath, "status"]
         stdout: StdioCollector { id: volCollector }
         onExited: {
             try {
@@ -100,14 +102,22 @@ Item {
         }
     }
 
-    Timer {
-        interval: 2500
+    Process {
+        id: pactlWatchProc
+        command: ["pactl", "subscribe"]
         running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!volProcess.running) volProcess.running = true
+        stdout: SplitParser {
+            splitMarker: "\n"
+            onRead: (line) => {
+                if (line.includes("sink") || line.includes("card") || line.includes("server")) {
+                    volQuickTimer.restart()
+                }
+            }
         }
+    }
+
+    Component.onCompleted: {
+        if (!volProcess.running) volProcess.running = true
     }
 
     MouseArea {

@@ -27,6 +27,12 @@
   - Verificada la recepción bidireccional: el usuario seleccionó "Simulación de Permiso Bash" y presionó Enter en el notch; el proceso recibió la respuesta `{"decision":"allow", "updated_input":["Simulación de Permiso Bash"], ...}` y cerró la tarjeta limpiamente en la Isla. Confirmado en vivo.
 
 ## En curso / sin confirmar
+- 2026-11-30: Auditoría integral (`ponytail-audit`) y refactorización POM-2 (12/12 hallazgos implementados):
+  - Seguridad y escritura atómica: Eliminada inyección shell en SSID WiFi (`NetworkPopup.qml`), corregida regex de comandos destructivos (`dd`, `mkfs`, `>/dev/*`) en `pom2-agy-hook` y `AgentBridge.qml` con pruebas unitarias en `test-island-functional.py`, y escritura atómica `.tmp` + `os.replace()` en `HudDashTab.qml` y `Notifs.qml`.
+  - Rendimiento y cero polling en reposo: `AgentBridge.qml` pausa `agentJsonSyncTimer` en reposo, parsea JSON en `onExited`, elimina escrituras muertas a `/tmp/pom2-decision.json`, unifica `finishRequest()`, y acota `handledRequestIds` (100). `Workspace.qml` pasa a eventos `Hyprland.rawEvent` (sin polling 2s); `Volume.qml` pasa a `pactl subscribe` reactivo (sin Python cada 2.5s); `Notifs.qml` aplica debounce de 300ms, corrige foco `antigravity-ide` y desactiva logs `/tmp/pom2-*.log` salvo `POM2_DEBUG=1`.
+  - Flujo funcional y portabilidad: `DropCard.qml` conectado a `ChatCard.qml` vía `AgentBridge.sendDroppedQuery`; `ChatCard.qml` sin doble fallback `||`; extraído `components/TacticalCorners.qml` (16 bloques unificados en `VolumePopup`/`NetworkPopup`); eliminadas rutas `/home/emn` hardcodeadas usando `Qt.resolvedUrl`/`Quickshell.env("HOME")`.
+  - Purgado de ~3,100 líneas muertas: eliminados 12 archivos obsoletos (`AgentTab`, `DashTab`, `PerfTab`, `ActivitySplit`, `CodeTickerCard`, `DiffView`, `Ring`, `TacticalCard`, `NotifIndicator`, `Catalog`, `pom2-notif-logger`, `pom2-hook-install`), `bar/`, `COMPACT_CODE_TICKER` y `Fsm.getActiveState()`.
+  - Validación: `test-island-functional.py` 14/14 aprobadas; `qs log` limpio con 0 errores y 0 advertencias (`181.1 MB PSS`). SIN CONFIRMAR por el usuario.
 - 2026-11-30: Optimización de RAM y recursos del escritorio POM-2 (Fase 1 parcial + Fase 2):
   - `island/Island.qml`: Reemplazadas las 9 tarjetas modales (`NotifPopup`, `PermissionCard`, `DiffPreviewCard`, `QuestionCard`, `DropCard`, `ChatCard`, `CodeTickerCard`, `IdeInspectorCard`, `SummaryCard`) y las 7 pestañas del HUD (`HudDashTab`, `HudCodeTab`, `HudPerfTab`, `HudPwrTab`, `MediaTab`, `NotifsTab`, `ChatCard`) por dos `Loader` bajo demanda (`stateCardLoader` y `hudTabLoader`). Añadido `import Quickshell.Services.Notifications` corrigiendo `ReferenceError: NotificationUrgency is not defined`. Reducción medida de Quickshell de `236.6 MB PSS` a `175.4 MB PSS` en frío (`192.4 MB` tras abrir/cerrar HUD).
   - Hyprland (`~/.config/hypr/hyprland.conf` y `~/.config/hypr/hyprland.lua`): Eliminado el lanzamiento huérfano de `hyprbars-auto.sh` y terminado el proceso activo; `hyprctl reload` OK.
@@ -383,6 +389,7 @@
   - Unificación de Selección de Opciones (`island/QuestionCard.qml`): Teclas 1 a 4 habilitadas para previsualizar y marcar opciones en ambas superficies; envío de opción al terminal Kitty en CLI, y copia al portapapeles con foco limpio en Antigravity IDE.
   - Validación de sintaxis: `qmllint` con 0 errores y compilación Python limpia. SIN CONFIRMAR por el usuario.
 - 2026-11-30: Optimización de RAM en `island/Island.qml` mediante `Loader` bajo demanda (reducción a `175.4 MB PSS` en frío, corregido `NotificationUrgency` import), limpieza de `hyprbars-auto.sh` en `hyprland.conf` y `hyprland.lua`, y reescritura de autoría git en `~/POM2-dots` a `emangonza`. SIN CONFIRMAR por el usuario.
+- 2026-11-30: Auditoría completa implementada (12/12 hallazgos): fix inyección WiFi, regex destructiva (`dd`/`mkfs`/`>/dev/*`), polling cero en `AgentBridge`/`Workspace`/`Volume`, `DropCard`->`ChatCard`, `TacticalCorners.qml`, rutas portables sin `/home/emn` y purgado de 12 archivos muertos (~3,100 líneas). 14/14 tests y `qs log` 0 warnings. SIN CONFIRMAR por el usuario.
 
 
 

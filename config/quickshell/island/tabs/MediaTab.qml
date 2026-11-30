@@ -40,9 +40,11 @@ Item {
     Process { id: seekProc }
     Process { id: mediaCmdProc }
 
+    readonly property string popupsDir: Qt.resolvedUrl("../../modules/popups").toString().replace(/^file:\/\//, "")
+
     Process {
         id: mediaProc
-        command: ["/home/emn/.config/quickshell/modules/popups/media_telemetry.py"]
+        command: [mediaTabRoot.popupsDir + "/media_telemetry.py"]
         stdout: StdioCollector { id: mediaCollector }
         onExited: {
             try {
@@ -64,7 +66,7 @@ Item {
 
     Process {
         id: cavaProc
-        command: ["/home/emn/.local/bin/cava", "-p", "/home/emn/.config/quickshell/modules/popups/cava.conf"]
+        command: [Quickshell.env("HOME") + "/.local/bin/cava", "-p", mediaTabRoot.popupsDir + "/cava.conf"]
         running: mediaTabRoot.visible
         stdout: SplitParser {
             splitMarker: "\n"

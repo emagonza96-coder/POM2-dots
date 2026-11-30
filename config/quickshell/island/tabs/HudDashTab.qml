@@ -502,7 +502,7 @@ Item {
                             if (AgentBridge.currentRequest !== null) {
                                 AgentBridge.deny(AgentBridge.currentRequest.requestId, "Turn stopped by user")
                             } else {
-                                actionProc.exec(["bash", "-c", "python3 -c 'import json, os; p=\"/tmp/pom2-agent.json\"; d=json.load(open(p)) if os.path.exists(p) else {}; d[\"state\"]=\"idle\"; d[\"active\"]=False; json.dump(d, open(p,\"w\"))'"])
+                                actionProc.exec(["python3", "-c", "import json, os; p='/tmp/pom2-agent.json'; d=json.load(open(p)) if os.path.exists(p) else {}; d['state']='idle'; d['active']=False; tmp=p+'.tmp'; open(tmp,'w').write(json.dumps(d)); os.replace(tmp, p)"])
                                 AgentBridge.isAgentWorking = false
                             }
                         }

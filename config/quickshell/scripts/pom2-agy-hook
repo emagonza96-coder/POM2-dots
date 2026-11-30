@@ -5,8 +5,12 @@ import json
 import time
 import subprocess
 import socket
+import re
 
 STATE_PATH = "/tmp/pom2-agent.json"
+DESTRUCTIVE_CMD_RE = re.compile(
+    r'(^|\s)(rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force)(\s|$)|sudo(\s|$)|dd\s+\S+|chmod\s+(-R\s+)?777(\s|$)|mkfs(\.\w+)?(\s|$)|>\s*/dev/(?!null\b)\S+|git\s+push\s+.*--force(\s|$)|git\s+reset\s+--hard(\s|$))'
+)
 
 def notify_pom2_sock(event_type, payload_dict, blocking=False, session_id=None, timeout=None):
     if timeout is None:
@@ -169,13 +173,14 @@ def main():
         except Exception:
             payload = {}
 
-    try:
-        with open("/tmp/pom2-hook.log", "a") as lf:
-            tcall = payload.get("toolCall", {})
-            tpath = payload.get("transcriptPath", "")
-            lf.write(f"{time.strftime('%X')} event={event} tool={tcall.get('name')} tpath={tpath} keys={list(payload.keys())}\n")
-    except Exception:
-        pass
+    if os.environ.get("POM2_DEBUG") == "1":
+        try:
+            with open("/tmp/pom2-hook.log", "a") as lf:
+                tcall = payload.get("toolCall", {})
+                tpath = payload.get("transcriptPath", "")
+                lf.write(f"{time.strftime('%X')} event={event} tool={tcall.get('name')} tpath={tpath} keys={list(payload.keys())}\n")
+        except Exception:
+            pass
 
     data = get_current_data()
     surface = get_surface(payload)
@@ -224,8 +229,7 @@ def main():
             target = cmd[:45] + ("..." if len(cmd) > 45 else "")
             detail = cmd
 
-            import re
-            is_destructive = bool(re.search(r'(^|\s)(rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force)|sudo|dd\s+|chmod\s+(-R\s+)?777|mkfs|>\s*/dev/|git\s+push\s+.*--force|git\s+reset\s+--hard)(\s|$)', cmd))
+            is_destructive = bool(DESTRUCTIVE_CMD_RE.search(cmd))
 
             if event == "PermissionRequest" or is_destructive or bypass:
                 data["state"] = "waiting_permission"
@@ -510,16 +514,6 @@ def main():
             "diff_deletions": locals().get("deletions", 0),
             "diff": locals().get("diff_text", "")
         }
-        if event == "PermissionRequest":
-            resp = notify_pom2_sock("PermissionRequest", tool_payload, blocking=True, session_id=conv_id)
-            dec = resp.get("decision", "ask") if resp else "ask"
-            reason = resp.get("reason", f"Permiso solicitado: {target}") if resp else f"Permiso solicitado: {target}"
-            if dec in ("allow", "deny"):
-                print(json.dumps({"decision": dec, "reason": reason}))
-            else:
-                print(json.dumps({"decision": "ask", "reason": reason}))
-            return
-
         notify_pom2_sock("PreToolUse", tool_payload, session_id=conv_id)
 
         print(json.dumps({"decision": "allow"}))

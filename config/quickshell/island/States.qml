@@ -27,7 +27,6 @@ Singleton {
             case "EXPANDED_QUESTION":
             case "QUESTION":                return 600
             case "EXPANDED_IDE_VIEW":       return 540
-            case "COMPACT_CODE_TICKER":     return 420
             case "EXPANDED_DROP":           return 440
             case "EXPANDED_CHAT":           return 460
             case "SUMMARY_STOP":
@@ -73,7 +72,6 @@ Singleton {
                 return Math.min(360, Math.max(240, baseH + opts * 32))
             }
             case "EXPANDED_IDE_VIEW":       return 130
-            case "COMPACT_CODE_TICKER":     return 50
             case "EXPANDED_DROP":           return 66
             case "EXPANDED_CHAT":           return 88
             case "SUMMARY_STOP":
@@ -104,7 +102,7 @@ Singleton {
         }
         if (stateName === "DASHBOARD" || stateName === "EXPANDED_HUD" || stateName === "EXPANDED_SPLIT" ||
             stateName === "EXPANDED_SPLIT_ACTIVITY" || stateName === "ACTIVITY" ||
-            stateName === "EXPANDED_CHAT" || stateName === "COMPACT_CODE_TICKER") {
+            stateName === "EXPANDED_CHAT") {
             return Theme.border
         }
         return Theme.separator

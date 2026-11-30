@@ -4,9 +4,11 @@ import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
 import "../.."
+import "../../components"
 
 PopupWindow {
     id: popup
+    readonly property string netTelemetryPath: Qt.resolvedUrl("network_telemetry.py").toString().replace(/^file:\/\//, "")
     property var parentAnchor
     anchor.item: parentAnchor
     anchor.edges: Edges.Bottom
@@ -126,7 +128,8 @@ PopupWindow {
         if (!net) return
         let iface = (net.device && net.device.name) ? net.device.name : popup.primaryDeviceName
         disconnectProc.exec(["bash", "-c",
-            "nmcli connection modify \"" + net.name + "\" connection.autoconnect no; nmcli device disconnect " + iface])
+            "nmcli connection modify \"$1\" connection.autoconnect no; nmcli device disconnect \"$2\"",
+            "_", net.name, iface])
         popup.connectingSsid = ""
         refreshTimer.restart()
     }
@@ -454,14 +457,7 @@ PopupWindow {
                     border.width: 1
 
                     // Esquinas tácticas iluminadas en verde acento (Theme.accent)
-                    Rectangle { width: 5; height: 1; color: Theme.accent; anchors.top: parent.top; anchors.left: parent.left }
-                    Rectangle { width: 1; height: 5; color: Theme.accent; anchors.top: parent.top; anchors.left: parent.left }
-                    Rectangle { width: 5; height: 1; color: Theme.accent; anchors.top: parent.top; anchors.right: parent.right }
-                    Rectangle { width: 1; height: 5; color: Theme.accent; anchors.top: parent.top; anchors.right: parent.right }
-                    Rectangle { width: 5; height: 1; color: Theme.accent; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                    Rectangle { width: 1; height: 5; color: Theme.accent; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                    Rectangle { width: 5; height: 1; color: Theme.accent; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                    Rectangle { width: 1; height: 5; color: Theme.accent; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                    TacticalCorners { cornerColor: Theme.accent }
 
                     // Ícono de WiFi conectado a la izquierda
                     Text {
@@ -587,14 +583,7 @@ PopupWindow {
                     border.color: Theme.separator
                     border.width: 1
 
-                    Rectangle { width: 4; height: 1; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                    Rectangle { width: 1; height: 4; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                    Rectangle { width: 4; height: 1; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                    Rectangle { width: 1; height: 4; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                    Rectangle { width: 4; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                    Rectangle { width: 1; height: 4; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                    Rectangle { width: 4; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                    Rectangle { width: 1; height: 4; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                    TacticalCorners { cornerLength: 4 }
 
                     Row {
                         anchors.centerIn: parent
@@ -644,14 +633,7 @@ PopupWindow {
                             // Esquinas iluminadas al conectar o hover (definidas con id para evitar ReferenceError)
                             readonly property color itemCorner: delegateItem.isConnecting ? Theme.amber
                                                               : (delegateItem.hovered ? Theme.accent : "transparent")
-                            Rectangle { width: 4; height: 1; color: delegateBg.itemCorner; anchors.top: parent.top; anchors.left: parent.left }
-                            Rectangle { width: 1; height: 4; color: delegateBg.itemCorner; anchors.top: parent.top; anchors.left: parent.left }
-                            Rectangle { width: 4; height: 1; color: delegateBg.itemCorner; anchors.top: parent.top; anchors.right: parent.right }
-                            Rectangle { width: 1; height: 4; color: delegateBg.itemCorner; anchors.top: parent.top; anchors.right: parent.right }
-                            Rectangle { width: 4; height: 1; color: delegateBg.itemCorner; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                            Rectangle { width: 1; height: 4; color: delegateBg.itemCorner; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                            Rectangle { width: 4; height: 1; color: delegateBg.itemCorner; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                            Rectangle { width: 1; height: 4; color: delegateBg.itemCorner; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                            TacticalCorners { cornerColor: delegateBg.itemCorner; cornerLength: 4 }
 
                             // MouseArea base sobre toda la fila para conectar
                             MouseArea {
@@ -873,14 +855,7 @@ PopupWindow {
                     border.width: 1
 
                     // Esquinas tácticas iluminadas
-                    Rectangle { width: 5; height: 1; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                    Rectangle { width: 1; height: 5; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                    Rectangle { width: 5; height: 1; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                    Rectangle { width: 1; height: 5; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                    Rectangle { width: 5; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                    Rectangle { width: 1; height: 5; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                    Rectangle { width: 5; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                    Rectangle { width: 1; height: 5; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                    TacticalCorners {}
 
                     Column {
                         id: linkCol
@@ -924,14 +899,7 @@ PopupWindow {
                     border.color: Theme.separator
                     border.width: 1
 
-                    Rectangle { width: 5; height: 1; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                    Rectangle { width: 1; height: 5; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                    Rectangle { width: 5; height: 1; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                    Rectangle { width: 1; height: 5; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                    Rectangle { width: 5; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                    Rectangle { width: 1; height: 5; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                    Rectangle { width: 5; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                    Rectangle { width: 1; height: 5; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                    TacticalCorners {}
 
                     Column {
                         id: ipCol
@@ -972,14 +940,7 @@ PopupWindow {
                     border.color: Theme.separator
                     border.width: 1
 
-                    Rectangle { width: 5; height: 1; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                    Rectangle { width: 1; height: 5; color: Theme.border; anchors.top: parent.top; anchors.left: parent.left }
-                    Rectangle { width: 5; height: 1; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                    Rectangle { width: 1; height: 5; color: Theme.border; anchors.top: parent.top; anchors.right: parent.right }
-                    Rectangle { width: 5; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                    Rectangle { width: 1; height: 5; color: Theme.border; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                    Rectangle { width: 5; height: 1; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                    Rectangle { width: 1; height: 5; color: Theme.border; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                    TacticalCorners {}
 
                     Column {
                         id: hwCol
@@ -1053,14 +1014,7 @@ PopupWindow {
             Behavior on opacity { NumberAnimation { duration: 180 } }
 
             // Esquinas iluminadas
-            Rectangle { width: 5; height: 1; color: Theme.accent; anchors.top: parent.top; anchors.left: parent.left }
-            Rectangle { width: 1; height: 5; color: Theme.accent; anchors.top: parent.top; anchors.left: parent.left }
-            Rectangle { width: 5; height: 1; color: Theme.accent; anchors.top: parent.top; anchors.right: parent.right }
-            Rectangle { width: 1; height: 5; color: Theme.accent; anchors.top: parent.top; anchors.right: parent.right }
-            Rectangle { width: 5; height: 1; color: Theme.accent; anchors.bottom: parent.bottom; anchors.left: parent.left }
-            Rectangle { width: 1; height: 5; color: Theme.accent; anchors.bottom: parent.bottom; anchors.left: parent.left }
-            Rectangle { width: 5; height: 1; color: Theme.accent; anchors.bottom: parent.bottom; anchors.right: parent.right }
-            Rectangle { width: 1; height: 5; color: Theme.accent; anchors.bottom: parent.bottom; anchors.right: parent.right }
+            TacticalCorners { cornerColor: Theme.accent }
 
             Column {
                 anchors.centerIn: parent
@@ -1196,7 +1150,7 @@ PopupWindow {
 
     Process {
         id: telemetryProc
-        command: ["/home/emn/.config/quickshell/modules/popups/network_telemetry.py"]
+        command: [popup.netTelemetryPath]
         stdout: StdioCollector { id: telemCollector }
         onExited: {
             try {

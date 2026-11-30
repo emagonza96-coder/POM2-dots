@@ -121,13 +121,20 @@ Singleton {
     }
 
     function focusApp(appName) {
-        let app = (appName || "").toLowerCase()
+        let app = (appName || "").toLowerCase().trim()
+        let target = ""
         if (app.includes("antigravity")) {
-            notifProc.exec(["hyprctl", "dispatch", "focuswindow", "class:^(antigravity)$"])
+            target = "class:^(antigravity-ide)$"
         } else if (app.includes("kitty")) {
-            notifProc.exec(["hyprctl", "dispatch", "focuswindow", "class:^(kitty)$"])
+            target = "class:^(kitty)$"
         } else if (app.length > 0) {
-            notifProc.exec(["hyprctl", "dispatch", "focuswindow", "class:^(" + app + ")$"])
+            let escaped = app.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            target = "class:^(" + escaped + ")$"
+        }
+        if (target !== "") {
+            notifProc.running = false
+            notifProc.command = ["hyprctl", "dispatch", "focuswindow", target]
+            notifProc.running = true
         }
     }
 
@@ -215,13 +222,24 @@ Singleton {
     }
 
     // Persistencia del historial en disco
-    readonly property string stateFilePath: "/home/emn/.local/state/pom2/notifs.json"
+    readonly property string stateFilePath: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/pom2/notifs.json"
 
     Process {
         id: saveProc
     }
 
+    Timer {
+        id: saveDebounceTimer
+        interval: 300
+        repeat: false
+        onTriggered: notifsRoot.flushState()
+    }
+
     function saveState() {
+        saveDebounceTimer.restart()
+    }
+
+    function flushState() {
         let serializable = {
             unreadCount: notifsRoot.unreadCount,
             dnd: notifsRoot.dnd,
@@ -237,8 +255,13 @@ Singleton {
         }
         try {
             let jsonStr = JSON.stringify(serializable)
-            console.log("[Notifs] Saving state, count:", notifsRoot.unreadCount)
-            saveProc.exec(["python3", "-c", "import sys, os; os.makedirs(os.path.dirname(sys.argv[1]), exist_ok=True); open(sys.argv[1], 'w').write(sys.argv[2])", notifsRoot.stateFilePath, jsonStr])
+            saveProc.running = false
+            saveProc.command = [
+                "python3", "-c",
+                "import sys, os; p=sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); tmp=p+'.tmp'; open(tmp, 'w').write(sys.argv[2]); os.replace(tmp, p)",
+                notifsRoot.stateFilePath, jsonStr
+            ]
+            saveProc.running = true
         } catch(e) {
             console.warn("[Notifs] Save error:", e)
         }

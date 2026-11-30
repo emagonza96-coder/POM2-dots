@@ -56,6 +56,8 @@ def press_key(fd, code):
     time.sleep(0.04)
 
 def log(msg):
+    if os.environ.get("POM2_DEBUG") != "1":
+        return
     try:
         with open("/tmp/pom2-sendkey.log", "a") as f:
             f.write(f"{time.strftime('%X')} {msg}\n")

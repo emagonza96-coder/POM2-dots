@@ -18,7 +18,7 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Overlay
 
-    WlrLayershell.keyboardFocus: (dashboardVisible || islandWindow.stateName === "EXPANDED_PERMISSION" || islandWindow.stateName === "EXPANDED_QUESTION" || islandWindow.stateName === "NOTIF_POPUP" || islandWindow.stateName === "EXPANDED_CHAT" || islandWindow.stateName === "EXPANDED_DROP" || islandWindow.stateName === "EXPANDED_DIFF_PREVIEW" || islandWindow.stateName === "EXPANDED_IDE_VIEW" || islandWindow.stateName === "COMPACT_CODE_TICKER" || islandWindow.stateName === "EXPANDED_HUD") ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (dashboardVisible || islandWindow.stateName === "EXPANDED_PERMISSION" || islandWindow.stateName === "EXPANDED_QUESTION" || islandWindow.stateName === "NOTIF_POPUP" || islandWindow.stateName === "EXPANDED_CHAT" || islandWindow.stateName === "EXPANDED_DROP" || islandWindow.stateName === "EXPANDED_DIFF_PREVIEW" || islandWindow.stateName === "EXPANDED_IDE_VIEW" || islandWindow.stateName === "EXPANDED_HUD") ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     readonly property alias notchHeight: shell.height
     readonly property alias currentShellWidth: shell.width
@@ -67,7 +67,6 @@ PanelWindow {
         "EXPANDED_QUESTION": "QuestionCard.qml",
         "EXPANDED_DROP": "DropCard.qml",
         "EXPANDED_CHAT": "ChatCard.qml",
-        "COMPACT_CODE_TICKER": "CodeTickerCard.qml",
         "EXPANDED_IDE_VIEW": "IdeInspectorCard.qml",
         "SUMMARY_STOP": "SummaryCard.qml"
     })

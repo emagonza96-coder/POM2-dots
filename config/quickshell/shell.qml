@@ -4,7 +4,6 @@ import QtQuick
 import "modules/bar"
 import "island"
 import "modules/popups"
-import "bar"
 import "."
 
 Scope {

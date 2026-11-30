@@ -34,8 +34,21 @@ Item {
         if (!query || query.trim().length === 0) return
         AgentBridge.chatStreamText = ""
         AgentBridge.isChatStreaming = true
-        chatProc.command = ["bash", "-c", "claude -p '" + query.replace(/'/g, "'\\''") + "' || gemini -p '" + query.replace(/'/g, "'\\''") + "' 2>&1"]
+        chatProc.running = false
+        chatProc.command = [
+            "bash", "-c",
+            "if command -v claude >/dev/null 2>&1; then exec claude -p \"$1\" 2>&1; elif command -v gemini >/dev/null 2>&1; then exec gemini -p \"$1\" 2>&1; else echo 'CLI claude/gemini no disponible'; fi",
+            "_", query
+        ]
         chatProc.running = true
+    }
+
+    Component.onCompleted: {
+        if (AgentBridge.pendingChatPrompt && AgentBridge.pendingChatPrompt.length > 0) {
+            let p = AgentBridge.pendingChatPrompt
+            AgentBridge.pendingChatPrompt = ""
+            sendPrompt(p)
+        }
     }
 
     Column {
@@ -159,7 +172,9 @@ Item {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    runTermProc.exec(["bash", "-c", "wl-copy '" + chatCardRoot.streamContent.replace(/'/g, "'\\''") + "'"])
+                                    runTermProc.running = false
+                                    runTermProc.command = ["wl-copy", chatCardRoot.streamContent]
+                                    runTermProc.running = true
                                 }
                             }
                         }
@@ -179,7 +194,9 @@ Item {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    runTermProc.exec(["hyprctl", "dispatch", "focuswindow", "class:^(kitty)$"])
+                                    runTermProc.running = false
+                                    runTermProc.command = ["hyprctl", "dispatch", "focuswindow", "class:^(kitty)$"]
+                                    runTermProc.running = true
                                 }
                             }
                         }
