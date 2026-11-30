@@ -31,6 +31,20 @@ PopupWindow {
     property var btPairedDevices: []
     property var btAvailableDevices: []
     property string connectingMac: ""
+    property string btErrorText: ""
+
+    function stopBtScanIfActive() {
+        if (popup.btDiscovering) {
+            popup.btDiscovering = false
+            btControlProc.running = false
+            btControlProc.command = [popup.audioCtlPath, "bt-scan", "off"]
+            btControlProc.running = true
+        }
+    }
+
+    onCurrentTabChanged: {
+        if (currentTab !== "bluetooth") stopBtScanIfActive()
+    }
 
     function getBatteryGlyph(val) {
         if (val === null || val === undefined) return "󰂎"
@@ -59,6 +73,7 @@ PopupWindow {
         } else {
             selectedAppForSinkMenu = -1
             container.opacity = 0
+            stopBtScanIfActive()
         }
     }
 
@@ -793,7 +808,7 @@ PopupWindow {
                         readonly property color cornerColor: popup.btPowered ? Theme.accent : Theme.border
                         TacticalCorners { cornerColor: btAdapterCard.cornerColor }
 
-                        Row {
+                        RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 10
                             anchors.rightMargin: 10
@@ -804,11 +819,12 @@ PopupWindow {
                                 font.family: Theme.font
                                 font.pixelSize: 16
                                 color: popup.btPowered ? Theme.accent : Theme.muted
-                                anchors.verticalCenter: parent.verticalCenter
+                                Layout.alignment: Qt.AlignVCenter
                             }
 
                             Column {
-                                anchors.verticalCenter: parent.verticalCenter
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignVCenter
                                 spacing: 2
 
                                 Text {
@@ -827,15 +843,13 @@ PopupWindow {
                                 }
                             }
 
-                            Item { width: 1; height: 1; Layout.fillWidth: true }
-
                             // Botón Encender / Apagar
                             Rectangle {
                                 id: powerBtn
                                 width: powerRow.implicitWidth + 14
                                 height: 24
                                 radius: 0
-                                anchors.verticalCenter: parent.verticalCenter
+                                Layout.alignment: Qt.AlignVCenter
                                 color: popup.btPowered ? "#162a18" : "#201212"
                                 border.color: popup.btPowered ? Theme.accent : Theme.amber
                                 border.width: 1
@@ -864,11 +878,36 @@ PopupWindow {
                                         if (!popup.btPowered) {
                                             popup.btDiscovering = false
                                         }
-                                        btActionProc.exec([popup.audioCtlPath, "bt-power", nextState])
-                                        btRefreshTimer.restart()
+                                        popup.btErrorText = ""
+                                        btControlProc.running = false
+                                        btControlProc.command = [popup.audioCtlPath, "bt-power", nextState]
+                                        btControlProc.running = true
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // Banner breve de error Bluetooth
+                    Rectangle {
+                        width: parent.width
+                        height: 24
+                        radius: 0
+                        color: "#221010"
+                        border.color: Theme.red
+                        border.width: 1
+                        visible: popup.btErrorText !== ""
+
+                        Text {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            verticalAlignment: Text.AlignVCenter
+                            text: popup.btErrorText
+                            font.family: Theme.font
+                            font.pixelSize: 9
+                            color: Theme.red
+                            elide: Text.ElideRight
                         }
                     }
 
@@ -919,17 +958,19 @@ PopupWindow {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
+                                popup.btErrorText = ""
+                                btControlProc.running = false
                                 if (popup.btDiscovering) {
                                     popup.btDiscovering = false
-                                    btActionProc.exec([popup.audioCtlPath, "bt-scan", "off"])
+                                    btControlProc.command = [popup.audioCtlPath, "bt-scan", "off"]
                                 } else {
                                     if (!popup.btPowered) {
                                         popup.btPowered = true
                                     }
                                     popup.btDiscovering = true
-                                    btActionProc.exec([popup.audioCtlPath, "bt-scan", "on"])
+                                    btControlProc.command = [popup.audioCtlPath, "bt-scan", "on"]
                                 }
-                                btRefreshTimer.restart()
+                                btControlProc.running = true
                             }
                         }
                     }
@@ -995,7 +1036,7 @@ PopupWindow {
                                 Behavior on color { ColorAnimation { duration: 150 } }
                                 Behavior on border.color { ColorAnimation { duration: 150 } }
 
-                                Row {
+                                RowLayout {
                                     anchors.fill: parent
                                     anchors.leftMargin: 10
                                     anchors.rightMargin: 10
@@ -1006,15 +1047,16 @@ PopupWindow {
                                         font.family: Theme.font
                                         font.pixelSize: 15
                                         color: pairedDevCard.isConnected ? Theme.accent : (pairedDevCard.isConnecting ? Theme.amber : Theme.text)
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        Layout.alignment: Qt.AlignVCenter
                                     }
 
                                     Column {
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignVCenter
                                         spacing: 2
-                                        width: pairedDevCard.width - 150
 
                                         Text {
+                                            width: parent.width
                                             text: pairedDevCard.devName
                                             font.family: Theme.font
                                             font.pixelSize: 11
@@ -1081,15 +1123,13 @@ PopupWindow {
                                         }
                                     }
 
-                                    Item { width: 1; height: 1; Layout.fillWidth: true }
-
                                     // Botón Conectar / Desconectar
                                     Rectangle {
                                         id: pairedBtn
                                         height: 24
                                         width: pairedBtnRow.implicitWidth + 14
                                         radius: 0
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        Layout.alignment: Qt.AlignVCenter
 
                                         color: pairedDevCard.isConnecting ? "#2e210a" : (pairedDevCard.isConnected ? (pairedBtnMouse.containsMouse ? "#2d1616" : "#1a1010") : (pairedBtnMouse.containsMouse ? "#18321a" : "#102212"))
                                         border.color: pairedDevCard.isConnecting ? Theme.amber : (pairedDevCard.isConnected ? Theme.amber : Theme.accent)
@@ -1136,13 +1176,17 @@ PopupWindow {
                                             cursorShape: pairedDevCard.isConnecting ? Qt.ArrowCursor : Qt.PointingHandCursor
                                             onClicked: {
                                                 if (pairedDevCard.isConnecting) return
+                                                popup.btErrorText = ""
 
                                                 if (pairedDevCard.isConnected) {
-                                                    btActionProc.exec([popup.audioCtlPath, "bt-disconnect", pairedDevCard.devMac])
-                                                    btRefreshTimer.restart()
+                                                    btActionProc.running = false
+                                                    btActionProc.command = [popup.audioCtlPath, "bt-disconnect", pairedDevCard.devMac]
+                                                    btActionProc.running = true
                                                 } else {
                                                     popup.connectingMac = pairedDevCard.devMac
-                                                    btActionProc.exec([popup.audioCtlPath, "bt-connect", pairedDevCard.devMac])
+                                                    btActionProc.running = false
+                                                    btActionProc.command = [popup.audioCtlPath, "bt-connect", pairedDevCard.devMac]
+                                                    btActionProc.running = true
                                                 }
                                             }
                                         }
@@ -1247,7 +1291,7 @@ PopupWindow {
                                 Behavior on color { ColorAnimation { duration: 150 } }
                                 Behavior on border.color { ColorAnimation { duration: 150 } }
 
-                                Row {
+                                RowLayout {
                                     anchors.fill: parent
                                     anchors.leftMargin: 10
                                     anchors.rightMargin: 10
@@ -1258,15 +1302,16 @@ PopupWindow {
                                         font.family: Theme.font
                                         font.pixelSize: 14
                                         color: availDevCard.isConnecting ? Theme.amber : Theme.accent
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        Layout.alignment: Qt.AlignVCenter
                                     }
 
                                     Column {
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignVCenter
                                         spacing: 2
-                                        width: availDevCard.width - 150
 
                                         Text {
+                                            width: parent.width
                                             text: availDevCard.devName
                                             font.family: Theme.font
                                             font.pixelSize: 10
@@ -1284,15 +1329,13 @@ PopupWindow {
                                         }
                                     }
 
-                                    Item { width: 1; height: 1; Layout.fillWidth: true }
-
                                     // Botón Vincular / Conectar
                                     Rectangle {
                                         id: availBtn
                                         height: 22
                                         width: availBtnRow.implicitWidth + 12
                                         radius: 0
-                                        anchors.verticalCenter: parent.verticalCenter
+                                        Layout.alignment: Qt.AlignVCenter
 
                                         color: availDevCard.isConnecting ? "#2e210a" : (availBtnMouse.containsMouse ? "#18321a" : "#102212")
                                         border.color: availDevCard.isConnecting ? Theme.amber : Theme.accent
@@ -1336,9 +1379,11 @@ PopupWindow {
                                             cursorShape: availDevCard.isConnecting ? Qt.ArrowCursor : Qt.PointingHandCursor
                                             onClicked: {
                                                 if (availDevCard.isConnecting) return
-
+                                                popup.btErrorText = ""
                                                 popup.connectingMac = availDevCard.devMac
-                                                btActionProc.exec([popup.audioCtlPath, "bt-pair-connect", availDevCard.devMac])
+                                                btActionProc.running = false
+                                                btActionProc.command = [popup.audioCtlPath, "bt-pair-connect", availDevCard.devMac]
+                                                btActionProc.running = true
                                             }
                                         }
                                     }
@@ -1357,12 +1402,42 @@ PopupWindow {
     Process { id: cmdProc }
 
     Process {
+        id: btControlProc
+        stdout: StdioCollector { id: btControlCollector }
+        onExited: {
+            try {
+                let res = JSON.parse(btControlCollector.text.trim())
+                if (res && res.ok === false && res.error) {
+                    popup.btErrorText = res.error
+                    btErrorTimer.restart()
+                }
+            } catch (e) {}
+            btRefreshTimer.restart()
+        }
+    }
+
+    Process {
         id: btActionProc
+        stdout: StdioCollector { id: btActionCollector }
         onExited: {
             popup.connectingMac = ""
+            try {
+                let res = JSON.parse(btActionCollector.text.trim())
+                if (res && res.ok === false && res.error) {
+                    popup.btErrorText = res.error
+                    btErrorTimer.restart()
+                }
+            } catch (e) {}
             btRefreshTimer.restart()
             refreshTimer.restart()
         }
+    }
+
+    Timer {
+        id: btErrorTimer
+        interval: 5000
+        repeat: false
+        onTriggered: popup.btErrorText = ""
     }
 
     // Proceso de estado de Audio
@@ -1425,7 +1500,7 @@ PopupWindow {
     }
 
     Timer {
-        interval: 1200
+        interval: popup.btDiscovering ? 1500 : 3500
         running: popup.visible
         repeat: true
         triggeredOnStart: true

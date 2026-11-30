@@ -27,6 +27,12 @@
   - Verificada la recepción bidireccional: el usuario seleccionó "Simulación de Permiso Bash" y presionó Enter en el notch; el proceso recibió la respuesta `{"decision":"allow", "updated_input":["Simulación de Permiso Bash"], ...}` y cerró la tarjeta limpiamente en la Isla. Confirmado en vivo.
 
 ## En curso / sin confirmar
+- 2026-11-30: Auditoría y corrección integral del módulo Bluetooth (sin separar de `VolumePopup.qml`):
+  - Hyprland (`hyprland.conf` / `hyprland.lua`): Retirado `bt-autoswitch.sh` roto del autostart y terminado su proceso residente.
+  - Backend (`modules/popups/audio_ctl.py`): Reemplazados ~7 subprocesos por encuesta por una sola llamada `busctl` JSON a `org.bluez`; validación de formato MAC, retorno JSON `{ok, error}` en acciones BT, limpieza de escaneo por PID `/tmp/pom2-bt-scan.pid` (sin recorrer `/proc`), y detección de iconos por propiedad nativa `Icon` de BlueZ.
+  - UI (`modules/popups/VolumePopup.qml`): Detención automática de `bt-scan` al cerrar popup o cambiar de pestaña (protege estabilidad WiFi del `RTL8822CE`), proceso separado `btControlProc` para encendido/escaneo, banner breve de error en fallos BT, contenedores convertidos de `Row` a `RowLayout` (reparando `Layout.fillWidth`), y polling adaptado a `1500ms`/`3500ms`.
+  - WirePlumber (`~/.config/wireplumber/wireplumber.conf.d/51-bluetooth-policy.conf`): Corregida sintaxis SPA-JSON inválida (`["..."]` -> bare keys) y añadido `bluez5.enable-hw-volume = false` para evitar reseteos de volumen BT al 76%; `wireplumber` reiniciado sin errores de config.
+  - SIN CONFIRMAR por el usuario.
 - 2026-11-30: Auditoría integral (`ponytail-audit`) y refactorización POM-2 (12/12 hallazgos implementados):
   - Seguridad y escritura atómica: Eliminada inyección shell en SSID WiFi (`NetworkPopup.qml`), corregida regex de comandos destructivos (`dd`, `mkfs`, `>/dev/*`) en `pom2-agy-hook` y `AgentBridge.qml` con pruebas unitarias en `test-island-functional.py`, y escritura atómica `.tmp` + `os.replace()` en `HudDashTab.qml` y `Notifs.qml`.
   - Rendimiento y cero polling en reposo: `AgentBridge.qml` pausa `agentJsonSyncTimer` en reposo, parsea JSON en `onExited`, elimina escrituras muertas a `/tmp/pom2-decision.json`, unifica `finishRequest()`, y acota `handledRequestIds` (100). `Workspace.qml` pasa a eventos `Hyprland.rawEvent` (sin polling 2s); `Volume.qml` pasa a `pactl subscribe` reactivo (sin Python cada 2.5s); `Notifs.qml` aplica debounce de 300ms, corrige foco `antigravity-ide` y desactiva logs `/tmp/pom2-*.log` salvo `POM2_DEBUG=1`.
@@ -390,6 +396,7 @@
   - Validación de sintaxis: `qmllint` con 0 errores y compilación Python limpia. SIN CONFIRMAR por el usuario.
 - 2026-11-30: Optimización de RAM en `island/Island.qml` mediante `Loader` bajo demanda (reducción a `175.4 MB PSS` en frío, corregido `NotificationUrgency` import), limpieza de `hyprbars-auto.sh` en `hyprland.conf` y `hyprland.lua`, y reescritura de autoría git en `~/POM2-dots` a `emangonza`. SIN CONFIRMAR por el usuario.
 - 2026-11-30: Auditoría completa implementada (12/12 hallazgos): fix inyección WiFi, regex destructiva (`dd`/`mkfs`/`>/dev/*`), polling cero en `AgentBridge`/`Workspace`/`Volume`, `DropCard`->`ChatCard`, `TacticalCorners.qml`, rutas portables sin `/home/emn` y purgado de 12 archivos muertos (~3,100 líneas). 14/14 tests y `qs log` 0 warnings. SIN CONFIRMAR por el usuario.
+- 2026-11-30: Auditoría y fixes Bluetooth en `VolumePopup.qml`, `audio_ctl.py` (DBus único `busctl`, errores JSON, PID de escaneo), retiro de `bt-autoswitch.sh`, y fix SPA-JSON + `bluez5.enable-hw-volume = false` en WirePlumber. SIN CONFIRMAR por el usuario.
 
 
 

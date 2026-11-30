@@ -274,51 +274,26 @@ def toggle_sink_mute(sink_target):
 def toggle_master_mute():
     subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-import os
+BT_SCAN_PID_FILE = "/tmp/pom2-bt-scan.pid"
+MAC_RE = re.compile(r"^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$")
 
-def get_device_battery(mac, info=""):
-    # 1. bluetoothctl info
-    if info:
-        m = re.search(r"Battery Percentage:\s*(?:0x([0-9a-fA-F]+)|(\d+))", info)
-        if m:
-            val_hex, val_dec = m.groups()
-            return int(val_hex, 16) if val_hex else int(val_dec)
-        m2 = re.search(r"Battery:\s*(\d+)%", info, re.IGNORECASE)
-        if m2:
-            return int(m2.group(1))
+def _validate_mac(mac):
+    s = str(mac or "").strip()
+    return s if MAC_RE.match(s) else None
 
-    # 2. DBus org.bluez.Battery1
-    dbus_mac = "dev_" + mac.replace(":", "_")
-    dbus_path = f"/org/bluez/hci0/{dbus_mac}"
+def _run_bt(args, timeout=12):
     try:
-        res = subprocess.run([
-            "gdbus", "call", "--system", "--dest", "org.bluez",
-            "--object-path", dbus_path,
-            "--method", "org.freedesktop.DBus.Properties.Get",
-            "org.bluez.Battery1", "Percentage"
-        ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=1)
-        if res.returncode == 0 and res.stdout:
-            m = re.search(r"<\s*(?:byte\s+)?(\d+)\s*>", res.stdout)
-            if m:
-                return int(m.group(1))
-    except Exception:
-        pass
+        res = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)
+        if res.returncode == 0:
+            return {"ok": True, "error": ""}
+        msg = (res.stderr or res.stdout or "").strip().splitlines()
+        return {"ok": False, "error": msg[-1] if msg else "Error en bluetoothctl"}
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "Tiempo de espera agotado"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
 
-    # 3. UPower
-    clean_mac_upower = mac.replace(":", "_").lower()
-    try:
-        up_out = run_cmd(["upower", "-d"])
-        if up_out and clean_mac_upower in up_out.lower():
-            blocks = up_out.split("Device:")
-            for b in blocks:
-                if clean_mac_upower in b.lower():
-                    m = re.search(r"percentage:\s*(\d+)%", b)
-                    if m:
-                        return int(m.group(1))
-    except Exception:
-        pass
-
-    # 4. sysfs power_supply
+def _get_sysfs_battery(mac):
     try:
         clean_mac_sys = mac.lower().replace(":", "_")
         if os.path.exists("/sys/class/power_supply"):
@@ -330,91 +305,99 @@ def get_device_battery(mac, info=""):
                             return int(f.read().strip())
     except Exception:
         pass
-
     return None
 
+def _get_upower_batteries():
+    up_out = run_cmd(["upower", "-d"])
+    if not up_out:
+        return {}
+    result = {}
+    for block in up_out.split("Device:"):
+        m_mac = re.search(r"([0-9a-fA-F]{2}(?:_[0-9a-fA-F]{2}){5})", block)
+        m_pct = re.search(r"percentage:\s*(\d+)%", block)
+        if m_mac and m_pct:
+            result[m_mac.group(1).lower().replace("_", ":")] = int(m_pct.group(1))
+    return result
+
+def _get_bt_icon(bt_icon, raw_name):
+    text = f"{bt_icon} {raw_name}".lower()
+    if "speaker" in text or "soundbar" in text or "bocina" in text or "audio-card" in text:
+        return "󰓃"
+    if "keyboard" in text or "teclado" in text:
+        return "󰌌"
+    if "mouse" in text:
+        return "󰍽"
+    if "phone" in text or "galaxy" in text or "iphone" in text:
+        return "󰏲"
+    if "head" in text or "ear" in text or "audio" in text:
+        return "󰋋"
+    return "󰂯"
+
 def get_bt_status():
-    show = run_cmd(["bluetoothctl", "show"])
-    powered = "Powered: yes" in show
-    discovering = "Discovering: yes" in show
+    raw = run_cmd(["busctl", "call", "--json=short", "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects"])
+    if not raw:
+        return {"powered": False, "discovering": False, "pairedDevices": [], "availableDevices": [], "devices": []}
+    try:
+        objs = json.loads(raw)["data"][0]
+    except Exception:
+        return {"powered": False, "discovering": False, "pairedDevices": [], "availableDevices": [], "devices": []}
 
-    # Obtener lista de emparejados (en memoria)
-    paired_raw = run_cmd(["bluetoothctl", "devices", "Paired"])
-    paired_macs = set()
-    if paired_raw:
-        for line in paired_raw.strip().split("\n"):
-            parts = line.strip().split(" ", 2)
-            if len(parts) >= 2 and parts[0] == "Device":
-                paired_macs.add(parts[1])
-
-    devs_out = run_cmd(["bluetoothctl", "devices"])
+    powered = False
+    discovering = False
     paired_devices = []
     available_devices = []
+    upower_cache = None
 
-    if devs_out:
-        for line in devs_out.strip().split("\n"):
-            if not line.startswith("Device "):
-                continue
-            parts = line.split(" ", 2)
-            if len(parts) < 3:
-                continue
-            mac = parts[1]
-            raw_name = parts[2].strip()
-            
-            is_paired = mac in paired_macs
-            
-            if is_paired:
-                # Obtener detalles solo para dispositivos vinculados
-                info = run_cmd(["bluetoothctl", "info", mac])
-                connected = "Connected: yes" in info
-                battery = get_device_battery(mac, info) if connected else None
+    for ifaces in objs.values():
+        if "org.bluez.Adapter1" in ifaces:
+            adapter = ifaces["org.bluez.Adapter1"]
+            powered = powered or bool(adapter.get("Powered", {}).get("data", False))
+            discovering = discovering or bool(adapter.get("Discovering", {}).get("data", False))
+
+        if "org.bluez.Device1" not in ifaces:
+            continue
+        dev = ifaces["org.bluez.Device1"]
+        mac = str(dev.get("Address", {}).get("data", "")).strip()
+        if not mac:
+            continue
+
+        raw_name = str(dev.get("Alias", {}).get("data") or dev.get("Name", {}).get("data") or mac).strip()
+        is_paired = bool(dev.get("Paired", {}).get("data", False))
+        connected = bool(dev.get("Connected", {}).get("data", False))
+        bt_icon = str(dev.get("Icon", {}).get("data", ""))
+
+        battery = None
+        if connected:
+            bat_val = ifaces.get("org.bluez.Battery1", {}).get("Percentage", {}).get("data")
+            if bat_val is not None:
+                battery = int(bat_val)
             else:
-                info = ""
-                connected = False
-                battery = None
+                battery = _get_sysfs_battery(mac)
+            if battery is None:
+                if upower_cache is None:
+                    upower_cache = _get_upower_batteries()
+                battery = upower_cache.get(mac.lower())
 
-            # Si no está emparejado, solo mostrarlo si tiene un nombre útil (no una MAC invertida fea)
-            clean_mac_pattern = mac.replace(":", "-").lower()
-            is_generic_mac = raw_name.lower().replace(":", "-") == clean_mac_pattern
+        clean_mac_pattern = mac.replace(":", "-").lower()
+        is_generic_mac = raw_name.lower().replace(":", "-") == clean_mac_pattern
 
-            # Determinar ícono
-            icon = "󰋋"
-            info_lower = (info + " " + raw_name).lower()
-            if "speaker" in info_lower or "soundbar" in info_lower or "bocina" in info_lower:
-                icon = "󰓃"
-            elif "keyboard" in info_lower or "teclado" in info_lower:
-                icon = "󰌌"
-            elif "mouse" in info_lower:
-                icon = "󰍽"
-            elif "phone" in info_lower or "galaxy" in info_lower or "iphone" in info_lower:
-                icon = "󰏲"
-            elif "head" in info_lower or "ear" in info_lower or "audio" in info_lower or "soul" in info_lower or "b-13" in info_lower:
-                icon = "󰋋"
-            else:
-                icon = "󰂯"
+        dev_obj = {
+            "mac": mac,
+            "name": raw_name,
+            "connected": connected,
+            "paired": is_paired,
+            "icon": _get_bt_icon(bt_icon, raw_name),
+            "battery": battery,
+            "isGeneric": is_generic_mac
+        }
 
-            dev_obj = {
-                "mac": mac,
-                "name": raw_name,
-                "connected": connected,
-                "paired": is_paired,
-                "icon": icon,
-                "battery": battery,
-                "isGeneric": is_generic_mac
-            }
+        if is_paired:
+            paired_devices.append(dev_obj)
+        else:
+            available_devices.append(dev_obj)
 
-            if is_paired:
-                paired_devices.append(dev_obj)
-            else:
-                available_devices.append(dev_obj)
-
-    # Ordenar emparejados: primero los conectados
     paired_devices.sort(key=lambda d: (not d["connected"], d["name"].lower()))
-    
-    # Ordenar disponibles: primero los que tienen nombre real visible, luego por nombre
     available_devices.sort(key=lambda d: (d["isGeneric"], d["name"].lower()))
-
-    # Límite de disponibles para mantener la interfaz ligera
     available_devices = available_devices[:15]
 
     return {
@@ -426,76 +409,89 @@ def get_bt_status():
     }
 
 def bt_connect(mac):
-    try:
-        subprocess.run(["bluetoothctl", "connect", str(mac)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=12)
-    except Exception:
-        pass
+    valid = _validate_mac(mac)
+    if not valid:
+        return {"ok": False, "error": "MAC inválida"}
+    return _run_bt(["bluetoothctl", "connect", valid], timeout=12)
 
 def bt_pair_and_connect(mac):
-    try:
-        subprocess.run(["bluetoothctl", "pair", str(mac)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-        subprocess.run(["bluetoothctl", "trust", str(mac)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(["bluetoothctl", "connect", str(mac)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=12)
-    except Exception:
-        pass
+    valid = _validate_mac(mac)
+    if not valid:
+        return {"ok": False, "error": "MAC inválida"}
+    res = _run_bt(["bluetoothctl", "pair", valid], timeout=12)
+    if not res["ok"]:
+        return res
+    _run_bt(["bluetoothctl", "trust", valid], timeout=5)
+    return _run_bt(["bluetoothctl", "connect", valid], timeout=12)
 
 def bt_disconnect(mac):
-    try:
-        subprocess.run(["bluetoothctl", "disconnect", str(mac)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-    except Exception:
-        pass
+    valid = _validate_mac(mac)
+    if not valid:
+        return {"ok": False, "error": "MAC inválida"}
+    return _run_bt(["bluetoothctl", "disconnect", valid], timeout=10)
 
 def stop_scan_processes():
-    my_pid = os.getpid()
+    if os.path.exists(BT_SCAN_PID_FILE):
+        try:
+            with open(BT_SCAN_PID_FILE, "r") as f:
+                pid = int(f.read().strip())
+            cmdline_path = f"/proc/{pid}/cmdline"
+            if os.path.exists(cmdline_path):
+                with open(cmdline_path, "rb") as cf:
+                    cmd = cf.read().decode("utf-8", errors="ignore")
+                if "bluetoothctl" in cmd:
+                    os.kill(pid, signal.SIGTERM)
+        except Exception:
+            pass
+        try:
+            os.remove(BT_SCAN_PID_FILE)
+        except Exception:
+            pass
+    subprocess.run(["bluetoothctl", "scan", "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4)
+
+def _start_scan_process():
+    stop_scan_processes()
+    proc = subprocess.Popen(
+        ["bluetoothctl", "--timeout", "25", "scan", "on"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True
+    )
     try:
-        for pid_dir in os.listdir("/proc"):
-            if not pid_dir.isdigit() or int(pid_dir) == my_pid:
-                continue
-            try:
-                cmdline_path = os.path.join("/proc", pid_dir, "cmdline")
-                with open(cmdline_path, "rb") as f:
-                    cmdline = f.read().decode("utf-8", errors="ignore").replace("\x00", " ")
-                    if "bluetoothctl" in cmdline and "scan" in cmdline:
-                        os.kill(int(pid_dir), signal.SIGKILL)
-            except Exception:
-                continue
+        with open(BT_SCAN_PID_FILE, "w") as f:
+            f.write(str(proc.pid))
     except Exception:
         pass
-    subprocess.run(["bluetoothctl", "scan", "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return {"ok": True, "error": ""}
 
 def bt_power(state):
     turn_on = state in ("on", "true", "1")
     if turn_on:
         subprocess.run(["rfkill", "unblock", "bluetooth"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(["bluetoothctl", "power", "on"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    else:
-        stop_scan_processes()
-        subprocess.run(["bluetoothctl", "power", "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return _run_bt(["bluetoothctl", "power", "on"], timeout=6)
+    stop_scan_processes()
+    return _run_bt(["bluetoothctl", "power", "off"], timeout=6)
 
 def bt_scan(action):
-    show = run_cmd(["bluetoothctl", "show"])
-    is_powered = "Powered: yes" in show
-    is_discovering = "Discovering: yes" in show
+    st = get_bt_status()
+    is_powered = st["powered"]
+    is_discovering = st["discovering"]
 
     if action in ("off", "stop", "cancel"):
         stop_scan_processes()
-    elif action == "toggle":
-        if is_discovering:
-            stop_scan_processes()
-        else:
-            if not is_powered:
-                subprocess.run(["rfkill", "unblock", "bluetooth"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                subprocess.run(["bluetoothctl", "power", "on"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            stop_scan_processes()
-            subprocess.Popen(["bluetoothctl", "--timeout", "25", "scan", "on"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    elif action in ("on", "start"):
+        return {"ok": True, "error": ""}
+    if action == "toggle" and is_discovering:
+        stop_scan_processes()
+        return {"ok": True, "error": ""}
+    if action in ("toggle", "on", "start"):
         if not is_powered:
             subprocess.run(["rfkill", "unblock", "bluetooth"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.run(["bluetoothctl", "power", "on"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        stop_scan_processes()
-        subprocess.Popen(["bluetoothctl", "--timeout", "25", "scan", "on"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    else:
-        stop_scan_processes()
+            res = _run_bt(["bluetoothctl", "power", "on"], timeout=6)
+            if not res["ok"]:
+                return res
+        return _start_scan_process()
+    stop_scan_processes()
+    return {"ok": True, "error": ""}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
@@ -508,16 +504,16 @@ if __name__ == "__main__":
     elif action == "bt-status":
         print(json.dumps(get_bt_status()))
     elif action == "bt-connect" and len(sys.argv) >= 3:
-        bt_connect(sys.argv[2])
+        print(json.dumps(bt_connect(sys.argv[2])))
     elif action == "bt-pair-connect" and len(sys.argv) >= 3:
-        bt_pair_and_connect(sys.argv[2])
+        print(json.dumps(bt_pair_and_connect(sys.argv[2])))
     elif action == "bt-disconnect" and len(sys.argv) >= 3:
-        bt_disconnect(sys.argv[2])
+        print(json.dumps(bt_disconnect(sys.argv[2])))
     elif action == "bt-power" and len(sys.argv) >= 3:
-        bt_power(sys.argv[2])
+        print(json.dumps(bt_power(sys.argv[2])))
     elif action == "bt-scan":
         scan_arg = sys.argv[2] if len(sys.argv) >= 3 else "toggle"
-        bt_scan(scan_arg)
+        print(json.dumps(bt_scan(scan_arg)))
     elif action == "set-master-volume" and len(sys.argv) >= 3:
         set_master_volume(sys.argv[2])
     elif action == "toggle-master-mute":
