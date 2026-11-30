@@ -6,6 +6,8 @@ Singleton {
     // Colores POM-2 (tokens canónicos de POM2_Isla_Spec_v2)
     readonly property color bg: "#08100a"
     readonly property color surface: "#0e180f"
+    readonly property color surfaceSubtle: "#0a140b"
+    readonly property color surfaceDark: "#050b06"
     readonly property color separator: "#1e2e1f"
     readonly property color border: "#4e9e5a"
     readonly property color accent: "#6abf74"
@@ -24,6 +26,7 @@ Singleton {
     readonly property real fontLineHeight: 1.35
 
     // Tamaños en px heredados
+    readonly property int fontSizeSm: 9
     readonly property int fontSize: 10
     readonly property int fontSizeLg: 12
 }

@@ -3,21 +3,22 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import Quickshell.Services.Notifications
 import QtQuick
+import QtQuick.Shapes
 import ".."
-import "tabs"
 
 PanelWindow {
     id: islandWindow
-    implicitWidth: 600
+    implicitWidth: 960
     implicitHeight: 480
     anchors.top: true
-    margins.top: 26 // Altura de la barra (26px)
+    margins.top: 0
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
-    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.layer: WlrLayer.Overlay
 
-    WlrLayershell.keyboardFocus: (dashboardVisible || islandWindow.stateName === "EXPANDED_QUESTION" || islandWindow.stateName === "NOTIF_POPUP" || islandWindow.stateName === "EXPANDED_CHAT" || islandWindow.stateName === "EXPANDED_DROP" || islandWindow.stateName === "EXPANDED_DIFF_PREVIEW" || islandWindow.stateName === "EXPANDED_IDE_VIEW" || islandWindow.stateName === "COMPACT_CODE_TICKER") ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (dashboardVisible || islandWindow.stateName === "EXPANDED_PERMISSION" || islandWindow.stateName === "EXPANDED_QUESTION" || islandWindow.stateName === "NOTIF_POPUP" || islandWindow.stateName === "EXPANDED_CHAT" || islandWindow.stateName === "EXPANDED_DROP" || islandWindow.stateName === "EXPANDED_DIFF_PREVIEW" || islandWindow.stateName === "EXPANDED_IDE_VIEW" || islandWindow.stateName === "COMPACT_CODE_TICKER" || islandWindow.stateName === "EXPANDED_HUD") ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     readonly property alias notchHeight: shell.height
     readonly property alias currentShellWidth: shell.width
@@ -25,11 +26,64 @@ PanelWindow {
     property bool dashboardVisible: false
     property string activeTab: "dash"
 
-    property string stateName: Fsm.getActiveState(dashboardVisible)
+    property string stateName: {
+        let q = AgentBridge.currentQuestion
+        let req = AgentBridge.currentRequest
+        let np = Notifs.activePopup
+        let hov = Fsm.isHovered
+        let drop = AgentBridge.droppedFile
+        let stop = AgentBridge.lastStoppedSession
+        let chat = Fsm.chatOpen || AgentBridge.isChatStreaming
+        let diff = Fsm.showDiffPreview
+        let ide = Fsm.ideViewExpanded
+        let dash = islandWindow.dashboardVisible
+
+        if (q !== null) return "EXPANDED_QUESTION"
+        if (diff) return "EXPANDED_DIFF_PREVIEW"
+        if (req !== null) return "EXPANDED_PERMISSION"
+        if (np !== null && np.urgency === NotificationUrgency.Critical) return "NOTIF_POPUP"
+        if (ide) return "EXPANDED_IDE_VIEW"
+        if (np !== null) return "NOTIF_POPUP"
+        if (dash || hov) return "EXPANDED_HUD"
+        if (drop !== null) return "EXPANDED_DROP"
+        if (chat) return "EXPANDED_CHAT"
+        if (stop !== null) return "SUMMARY_STOP"
+        return "COMPACT"
+    }
 
     function toggleDashboard() {
         dashboardVisible = !dashboardVisible
     }
+
+    readonly property bool hudActive: islandWindow.stateName === "EXPANDED_HUD"
+        || islandWindow.stateName === "DASHBOARD"
+        || islandWindow.stateName === "EXPANDED_SPLIT"
+        || islandWindow.stateName === "EXPANDED_SPLIT_ACTIVITY"
+
+    readonly property var cardSources: ({
+        "NOTIF_POPUP": "NotifPopup.qml",
+        "EXPANDED_PERMISSION": "PermissionCard.qml",
+        "EXPANDED_DIFF_PREVIEW": "DiffPreviewCard.qml",
+        "EXPANDED_QUESTION": "QuestionCard.qml",
+        "EXPANDED_DROP": "DropCard.qml",
+        "EXPANDED_CHAT": "ChatCard.qml",
+        "COMPACT_CODE_TICKER": "CodeTickerCard.qml",
+        "EXPANDED_IDE_VIEW": "IdeInspectorCard.qml",
+        "SUMMARY_STOP": "SummaryCard.qml"
+    })
+
+    readonly property var hudTabSources: ({
+        "dash": "tabs/HudDashTab.qml",
+        "code": "tabs/HudCodeTab.qml",
+        "perf": "tabs/HudPerfTab.qml",
+        "pwr": "tabs/HudPwrTab.qml",
+        "media": "tabs/MediaTab.qml",
+        "notifs": "tabs/NotifsTab.qml",
+        "chat": "ChatCard.qml"
+    })
+
+    readonly property string activeCardSource: cardSources[stateName] || ""
+    readonly property string activeHudTabSource: hudTabSources[activeTab] || ""
 
     readonly property bool hasActivity: {
         if (dashboardVisible) return true
@@ -133,7 +187,7 @@ PanelWindow {
         return tit || art || ""
     }
 
-    Rectangle {
+    Item {
         id: shell
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
@@ -142,32 +196,56 @@ PanelWindow {
         focus: islandWindow.dashboardVisible
         Keys.onEscapePressed: islandWindow.dashboardVisible = false
 
-        width: States.widthFor(islandWindow.stateName)
-        height: States.heightFor(islandWindow.stateName)
+        width: States.widthFor(islandWindow.stateName, islandWindow.activeTab, AgentBridge.currentRequest, AgentBridge.currentQuestion)
+        height: States.heightFor(islandWindow.stateName, islandWindow.activeTab, AgentBridge.currentRequest, AgentBridge.currentQuestion)
 
         Behavior on width {
-            SpringAnimation { spring: 3; damping: 0.25; epsilon: 0.25 }
+            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
         }
         Behavior on height {
-            SpringAnimation { spring: 3; damping: 0.25; epsilon: 0.25 }
+            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
         }
-
-        color: Theme.surface
-        border.width: 0
 
         readonly property color borderColor: States.borderFor(islandWindow.stateName)
 
-        // Contorno táctico completo (el techo ahora es visible — la isla nace desde arriba de la barra)
-        Rectangle { width: 1; color: shell.borderColor; anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom }
-        Rectangle { width: 1; color: shell.borderColor; anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom }
-        Rectangle { height: 1; color: shell.borderColor; anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right }
-        Rectangle { height: 1; color: shell.borderColor; anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right }
+        // 1. Polígono de 6 puntos biselado a 45° con relleno y contorno táctico
+        Shape {
+            id: notchShape
+            anchors.fill: parent
+            layer.enabled: true
+            layer.samples: 4
 
-        topLeftRadius: 0
-        topRightRadius: 0
-        bottomLeftRadius: 8
-        bottomRightRadius: 8
-        clip: true
+            // Relleno sólido
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillColor: Theme.surfaceSubtle
+
+                startX: 0; startY: 0
+                PathLine { x: notchShape.width; y: 0 }
+                PathLine { x: notchShape.width; y: Math.max(0, notchShape.height - 10) }
+                PathLine { x: Math.max(0, notchShape.width - 10); y: notchShape.height }
+                PathLine { x: 10; y: notchShape.height }
+                PathLine { x: 0; y: Math.max(0, notchShape.height - 10) }
+                PathLine { x: 0; y: 0 }
+            }
+
+            // Trazo táctico de 1px (abierto arriba en y=0, fusionado con el marco)
+            ShapePath {
+                strokeWidth: 1
+                strokeColor: shell.borderColor
+                fillColor: "transparent"
+                capStyle: ShapePath.SquareCap
+                joinStyle: ShapePath.MiterJoin
+
+                startX: 0; startY: 0
+                PathLine { x: 0; y: Math.max(0, notchShape.height - 10) }
+                PathLine { x: 10; y: notchShape.height }
+                PathLine { x: Math.max(0, notchShape.width - 10); y: notchShape.height }
+                PathLine { x: notchShape.width; y: Math.max(0, notchShape.height - 10) }
+                PathLine { x: notchShape.width; y: 0 }
+            }
+        }
 
         HoverHandler {
             id: shellHoverHandler
@@ -176,163 +254,56 @@ PanelWindow {
             }
         }
 
-        NotifPopup {
-            anchors.fill: parent
-            visible: islandWindow.stateName === "NOTIF_POPUP"
+        // 2. Cabecera integrada (26 px, siempre visible a y=0..26)
+        IslandBar {
+            id: integratedHeader
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 26
+            activeTab: islandWindow.activeTab
+            onTabSelected: (key) => islandWindow.activeTab = key
+            dashboardOpen: islandWindow.dashboardVisible
+            onClicked: islandWindow.toggleDashboard()
         }
 
-        PermissionCard {
-            anchors.fill: parent
-            visible: islandWindow.stateName === "EXPANDED_PERMISSION"
-        }
-
-        DiffPreviewCard {
-            anchors.fill: parent
-            visible: islandWindow.stateName === "EXPANDED_DIFF_PREVIEW"
-        }
-
-        QuestionCard {
-            anchors.fill: parent
-            visible: islandWindow.stateName === "EXPANDED_QUESTION"
-        }
-
-        DropCard {
-            anchors.fill: parent
-            visible: islandWindow.stateName === "EXPANDED_DROP"
-        }
-
-        ChatCard {
-            anchors.fill: parent
-            visible: islandWindow.stateName === "EXPANDED_CHAT"
-        }
-
-        CodeTickerCard {
-            anchors.fill: parent
-            visible: islandWindow.stateName === "COMPACT_CODE_TICKER"
-        }
-
-        IdeInspectorCard {
-            anchors.fill: parent
-            visible: islandWindow.stateName === "EXPANDED_IDE_VIEW"
-        }
-
-        ActivitySplit {
-            anchors.fill: parent
-            visible: islandWindow.stateName === "EXPANDED_SPLIT" || islandWindow.stateName === "EXPANDED_SPLIT_ACTIVITY"
-        }
-
-        SummaryCard {
-            anchors.fill: parent
-            visible: islandWindow.stateName === "SUMMARY_STOP"
-        }
-
-        // Pestañas integradas directamente en el notch
+        // 3. Contenedor de contenido extendido (fade-in cuando el alto supera los 40 px)
         Item {
-            id: dashboardView
-            anchors.fill: parent
-            visible: islandWindow.stateName === "DASHBOARD"
+            id: bodyContent
+            anchors.top: parent.top
+            anchors.topMargin: 26
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 8
+            clip: true
 
-            // Cabecera de pestañas
-            Item {
-                id: tabsHeader
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                height: 26
+            opacity: (shell.height > 40) ? 1.0 : 0.0
+            visible: opacity > 0
+            Behavior on opacity {
+                NumberAnimation { duration: 150; easing.type: Easing.OutQuad }
+            }
 
-                Rectangle {
-                    anchors.bottom: parent.bottom
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    height: 1
-                    color: Theme.separator
-                }
-
-                Row {
-                    anchors.fill: parent
-                    spacing: 0
-
-                    Repeater {
-                        model: [
-                            { key: "dash",   label: "01 // DASH" },
-                            { key: "perf",   label: "02 // PERF" },
-                            { key: "media",  label: "03 // MEDIA" },
-                            { key: "notifs", label: "04 // NOTIF" },
-                            { key: "agent",  label: "05 // AGENT" }
-                        ]
-
-                        Item {
-                            required property var modelData
-                            width: tabsHeader.width / 5
-                            height: tabsHeader.height
-                            property bool isActive: islandWindow.activeTab === modelData.key
-                            property bool isHovered: tMouse.containsMouse
-
-                            Rectangle {
-                                anchors.bottom: parent.bottom
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                height: 2
-                                width: isActive ? parent.width * 0.75 : 0
-                                radius: 0
-                                color: Theme.accent
-                                Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                            }
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: modelData.label
-                                font.family: Theme.font
-                                font.pixelSize: 8
-                                font.bold: isActive
-                                color: isActive ? Theme.accent : (isHovered ? Theme.text : Theme.muted)
-                            }
-
-                            MouseArea {
-                                id: tMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: islandWindow.activeTab = modelData.key
-                            }
-                        }
+            Loader {
+                id: stateCardLoader
+                anchors.fill: parent
+                visible: active
+                active: islandWindow.activeCardSource !== ""
+                source: islandWindow.activeCardSource
+                onLoaded: {
+                    if (item && (islandWindow.stateName === "EXPANDED_PERMISSION" || islandWindow.stateName === "EXPANDED_QUESTION")) {
+                        item.forceActiveFocus()
                     }
                 }
             }
 
-            // Vistas modulares
-            Item {
-                id: tabsContentArea
-                anchors.top: tabsHeader.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: 10
-                anchors.topMargin: 8
-
-                DashTab {
-                    anchors.fill: parent
-                    visible: islandWindow.activeTab === "dash"
-                }
-
-                PerfTab {
-                    anchors.fill: parent
-                    visible: islandWindow.activeTab === "perf"
-                }
-
-                MediaTab {
-                    anchors.fill: parent
-                    visible: islandWindow.activeTab === "media"
-                }
-
-                NotifsTab {
-                    anchors.fill: parent
-                    visible: islandWindow.activeTab === "notifs"
-                }
-
-                AgentTab {
-                    anchors.fill: parent
-                    visible: islandWindow.activeTab === "agent"
-                }
+            // HUD unificado cargado bajo demanda según pestaña activa
+            Loader {
+                id: hudTabLoader
+                anchors.fill: parent
+                visible: active
+                active: islandWindow.hudActive && islandWindow.activeHudTabSource !== ""
+                source: islandWindow.activeHudTabSource
             }
         }
     }

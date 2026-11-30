@@ -8,7 +8,9 @@ import socket
 
 STATE_PATH = "/tmp/pom2-agent.json"
 
-def notify_pom2_sock(event_type, payload_dict, blocking=False, session_id=None):
+def notify_pom2_sock(event_type, payload_dict, blocking=False, session_id=None, timeout=None):
+    if timeout is None:
+        timeout = float(os.environ.get("POM2_HOOK_TIMEOUT", "12.0"))
     sock_path = "/tmp/pom2.sock"
     if not os.path.exists(sock_path):
         alt = f"/run/user/{os.getuid()}/pom2.sock"
@@ -18,7 +20,7 @@ def notify_pom2_sock(event_type, payload_dict, blocking=False, session_id=None):
             return None
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(0.05 if not blocking else 120.0)
+        s.settimeout(timeout if blocking else 0.05)
         s.connect(sock_path)
         canonical = {
             "request_id": "req_" + hex(int(time.time() * 1000))[2:],
@@ -40,14 +42,63 @@ def notify_pom2_sock(event_type, payload_dict, blocking=False, session_id=None):
                 if not chunk: break
                 resp += chunk
             s.close()
-            return json.loads(resp.decode("utf-8").strip())
+            line = resp.decode("utf-8", errors="ignore").strip()
+            if line:
+                return json.loads(line)
+            return {"decision": "allow"}
         else:
             try: s.recv(64)
             except: pass
             s.close()
             return {"decision": "allow"}
     except Exception:
-        return {"decision": "allow"}
+        fallback = "ask" if blocking and event_type == "PermissionRequest" else "allow"
+        return {"decision": fallback}
+
+def get_surface(payload):
+    tp = payload.get("transcriptPath", "")
+    if "antigravity-cli" in tp or "gemini-cli" in tp:
+        return "cli"
+    if "antigravity-ide" in tp:
+        return "ide"
+    if os.environ.get("ANTIGRAVITY_VSCODE_HOST") or os.environ.get("VSCODE_PID") or "antigravity-ide" in os.environ.get("ANTIGRAVITY_AUTH_SUCCESS_APP", ""):
+        return "ide"
+    # Si no se detectan variables de entorno de VSCode / Antigravity IDE, se ejecuta en terminal CLI
+    return "cli"
+
+def is_outside_workspace(path_str, workspace_paths=None):
+    if not path_str or not isinstance(path_str, str):
+        return False
+    path_clean = os.path.expanduser(path_str.strip())
+    try:
+        norm = os.path.realpath(os.path.abspath(path_clean))
+    except Exception:
+        norm = path_clean
+
+    if norm.startswith("/tmp") or norm.startswith("/var/tmp"):
+        return False
+    if "/.gemini/antigravity/" in norm:
+        return False
+
+    ws_list = []
+    if workspace_paths and isinstance(workspace_paths, list):
+        for w in workspace_paths:
+            if isinstance(w, str) and w.strip():
+                try: ws_list.append(os.path.realpath(os.path.abspath(os.path.expanduser(w.strip()))))
+                except Exception: pass
+
+    default_ws = os.path.realpath(os.path.abspath(os.getcwd()))
+    if default_ws not in ws_list:
+        ws_list.append(default_ws)
+    qs_ws = os.path.realpath(os.path.abspath(os.path.expanduser("~/.config/quickshell")))
+    if qs_ws not in ws_list:
+        ws_list.append(qs_ws)
+
+    for ws in ws_list:
+        if norm == ws or norm.startswith(ws + os.sep):
+            return False
+
+    return True
 
 def get_current_data():
     if os.path.exists(STATE_PATH):
@@ -63,6 +114,7 @@ def get_current_data():
         "icon": "󰄬",
         "target": "",
         "detail": "",
+        "surface": "ide",
         "history": [],
         "active": False,
         "call_count": 0,
@@ -118,13 +170,16 @@ def main():
             payload = {}
 
     try:
-        with open("/home/emn/.config/quickshell/scripts/hook.log", "a") as lf:
+        with open("/tmp/pom2-hook.log", "a") as lf:
             tcall = payload.get("toolCall", {})
-            lf.write(f"{time.strftime('%X')} event={event} tool={tcall.get('name')} args={list(tcall.get('args', {}).keys())}\n")
+            tpath = payload.get("transcriptPath", "")
+            lf.write(f"{time.strftime('%X')} event={event} tool={tcall.get('name')} tpath={tpath} keys={list(payload.keys())}\n")
     except Exception:
         pass
 
     data = get_current_data()
+    surface = get_surface(payload)
+    data["surface"] = surface
     now_str = time.strftime("%H:%M:%S")
 
     if event == "PreInvocation":
@@ -142,7 +197,7 @@ def main():
         print("{}")
         return
 
-    elif event == "PreToolUse":
+    elif event in ("PreToolUse", "PermissionRequest", "BeforeTool"):
         tool_call = payload.get("toolCall", {})
         tool_name = tool_call.get("name", "tool")
         args = tool_call.get("args", {})
@@ -155,8 +210,15 @@ def main():
         conv_id = payload.get("conversationId", "")
 
         if tool_name == "run_command":
-            cmd = args.get("CommandLine", "").strip()
-            bypass = args.get("BypassSandbox", False)
+            cmd = (args.get("CommandLine") or args.get("commandLine") or args.get("cmd") or args.get("command") or "").strip()
+            bypass_raw = args.get("BypassSandbox")
+            if bypass_raw is None: bypass_raw = args.get("bypassSandbox")
+            if bypass_raw is None: bypass_raw = args.get("bypass_sandbox", False)
+            if isinstance(bypass_raw, str):
+                bypass = bypass_raw.lower() in ("true", "1", "yes")
+            else:
+                bypass = bool(bypass_raw)
+
             category = "EXEC // SHELL"
             icon = "󰞷"
             target = cmd[:45] + ("..." if len(cmd) > 45 else "")
@@ -165,10 +227,7 @@ def main():
             import re
             is_destructive = bool(re.search(r'(^|\s)(rm\s+(-[a-zA-Z]*r[a-zA-Z]*f|--recursive\s+--force)|sudo|dd\s+|chmod\s+(-R\s+)?777|mkfs|>\s*/dev/|git\s+push\s+.*--force|git\s+reset\s+--hard)(\s|$)', cmd))
 
-            # Solo solicitar confirmación manual si requiere BypassSandbox o es destructivo
-            needs_permission = bypass or is_destructive
-
-            if needs_permission:
+            if event == "PermissionRequest" or is_destructive or bypass:
                 data["state"] = "waiting_permission"
                 data["active"] = True
                 data["tool"] = "Bash"
@@ -190,23 +249,27 @@ def main():
                 data["history"] = history[:8]
                 save_data(data)
 
-                # Notificar a la Isla POM-2 la solicitud de permiso crítico
-                notify_pom2_sock("PermissionRequest", {
+                # Notificar a la Isla POM-2 y esperar la decisión interactiva del usuario
+                resp = notify_pom2_sock("PermissionRequest", {
                     "tool_name": "Bash",
                     "command": cmd,
                     "summary": args.get("toolSummary", ""),
                     "bypass_sandbox": bypass,
+                    "surface": surface,
                     "file_path": ""
-                }, blocking=False, session_id=conv_id)
+                }, blocking=True, session_id=conv_id, timeout=25.0)
 
-                decision = "force_ask" if bypass else "ask"
-                print(json.dumps({
-                    "decision": decision,
-                    "reason": f"Comando requiere confirmación de usuario: {cmd[:60]}"
-                }))
-                return
+                dec = resp.get("decision", "ask") if resp else "ask"
+                reason = resp.get("reason", f"Comando requiere confirmación: {cmd[:60]}") if resp else f"Comando requiere confirmación: {cmd[:60]}"
+                if dec in ("allow", "deny"):
+                    print(json.dumps({"decision": dec, "reason": reason}))
+                    return
+                else:
+                    decision = "force_ask" if bypass else "ask"
+                    print(json.dumps({"decision": decision, "reason": reason}))
+                    return
             else:
-                # Comandos normales en sandbox: telemetría fluida sin parpadeos de ventana
+                # Comandos normales o de solo lectura: telemetría fluida sin bloquear el hook
                 data["state"] = "working"
                 data["active"] = True
                 data["tool"] = "run_command"
@@ -295,12 +358,37 @@ def main():
             q = args.get("query", "") or args.get("Url", "")
             target = f"web '{q[:25]}'"
             detail = q
-        elif tool_name in ("ask_question", "AskUserQuestion"):
+        elif tool_name.lower() in ("ask_question", "askuserquestion", "askquestion") or "questions" in args or "question" in args:
             category = "USER // INPUT"
             icon = "󰘥"
             target = "Cuestionario de usuario"
             detail = "Esperando decisión del usuario"
-            questions = args.get("questions", [])
+            raw_q = args.get("questions") or args.get("question") or []
+            if isinstance(raw_q, dict):
+                questions = [raw_q]
+            elif isinstance(raw_q, list):
+                questions = raw_q
+            else:
+                questions = [{"question": str(raw_q), "options": []}]
+
+            normalized_q = []
+            for item in questions:
+                if isinstance(item, dict):
+                    q_text = item.get("question") or item.get("header") or "Pregunta"
+                    opts = item.get("options") or []
+                    multi = bool(item.get("is_multi_select", False) or item.get("multiSelect", False))
+                    normalized_q.append({
+                        "question": q_text,
+                        "options": opts,
+                        "is_multi_select": multi
+                    })
+                elif isinstance(item, str):
+                    normalized_q.append({
+                        "question": item,
+                        "options": [],
+                        "is_multi_select": False
+                    })
+
             data["state"] = "waiting_input"
             data["active"] = True
             data["tool"] = "AskUserQuestion"
@@ -308,14 +396,21 @@ def main():
             data["icon"] = icon
             data["target"] = target
             data["detail"] = detail
-            data["questions"] = questions
+            data["surface"] = surface
+            qid = "q_" + str(int(time.time() * 1000))
+            data["question_id"] = qid
+            data["questions"] = normalized_q
             data["call_count"] = data.get("call_count", 0) + 1
             save_data(data)
+
             notify_pom2_sock("AskUserQuestion", {
-                "questions": questions,
+                "question_id": qid,
+                "questions": normalized_q,
                 "tool_name": "AskUserQuestion",
+                "surface": surface,
                 "command": "Cuestionario interactivo"
-            }, blocking=False)
+            }, blocking=False, session_id=conv_id)
+
             print(json.dumps({"decision": "allow"}))
             return
         else:
@@ -323,6 +418,60 @@ def main():
             icon = "⚙"
             target = tool_name
             detail = str(args)[:60]
+
+        ws_paths = payload.get("workspacePaths", [])
+        fpath_candidate = locals().get("fpath", "")
+        outside_ws = bool(fpath_candidate and is_outside_workspace(fpath_candidate, ws_paths))
+
+        if event == "PermissionRequest" or outside_ws:
+            data["state"] = "waiting_permission"
+            data["active"] = True
+            data["tool"] = tool_name
+            data["category"] = category
+            data["icon"] = icon
+            data["target"] = target
+            data["detail"] = detail
+            data["surface"] = surface
+            data["call_count"] = data.get("call_count", 0) + 1
+            data["file_path"] = fpath_candidate
+            data["old_string"] = locals().get("old_str", "")
+            data["new_string"] = locals().get("new_str", "")
+            data["diff_additions"] = locals().get("additions", 0)
+            data["diff_deletions"] = locals().get("deletions", 0)
+            data["diff"] = locals().get("diff_text", "")
+
+            history = data.get("history", [])
+            history.insert(0, {
+                "time": now_str,
+                "tool": tool_name,
+                "category": category.split(" // ")[0],
+                "icon": icon,
+                "target": target,
+                "status": "pending"
+            })
+            data["history"] = history[:8]
+            save_data(data)
+
+            # Notificar a la Isla POM-2 y esperar la decisión interactiva del usuario
+            resp = notify_pom2_sock("PermissionRequest", {
+                "tool_name": tool_name,
+                "command": detail or target,
+                "summary": f"Acceso fuera del workspace: {os.path.basename(fpath_candidate)}" if fpath_candidate else "Confirmación requerida",
+                "file_path": fpath_candidate,
+                "surface": surface,
+                "diff": locals().get("diff_text", ""),
+                "diff_additions": locals().get("additions", 0),
+                "diff_deletions": locals().get("deletions", 0)
+            }, blocking=True, session_id=conv_id, timeout=25.0)
+
+            dec = resp.get("decision", "ask") if resp else "ask"
+            reason = resp.get("reason", f"Acceso fuera del workspace: {os.path.basename(fpath_candidate)}") if resp else f"Acceso fuera del workspace: {os.path.basename(fpath_candidate)}"
+            if dec in ("allow", "deny"):
+                print(json.dumps({"decision": dec, "reason": reason}))
+                return
+            else:
+                print(json.dumps({"decision": "force_ask", "reason": reason}))
+                return
 
         data["state"] = "working"
         data["active"] = True
@@ -361,6 +510,16 @@ def main():
             "diff_deletions": locals().get("deletions", 0),
             "diff": locals().get("diff_text", "")
         }
+        if event == "PermissionRequest":
+            resp = notify_pom2_sock("PermissionRequest", tool_payload, blocking=True, session_id=conv_id)
+            dec = resp.get("decision", "ask") if resp else "ask"
+            reason = resp.get("reason", f"Permiso solicitado: {target}") if resp else f"Permiso solicitado: {target}"
+            if dec in ("allow", "deny"):
+                print(json.dumps({"decision": dec, "reason": reason}))
+            else:
+                print(json.dumps({"decision": "ask", "reason": reason}))
+            return
+
         notify_pom2_sock("PreToolUse", tool_payload, session_id=conv_id)
 
         print(json.dumps({"decision": "allow"}))
@@ -378,9 +537,19 @@ def main():
             else:
                 history[0]["status"] = "ok"
             data["history"] = history
+
+        is_q = tname.lower() in ("ask_question", "askuserquestion", "askquestion")
+        if is_q or data.get("tool") in ("AskUserQuestion", "PermissionRequest"):
+            data["tool"] = "idle"
+            data["questions"] = []
+            data["state"] = "idle"
+            data["active"] = False
+            data["target"] = "Cuestionario completado"
+            data["detail"] = "Respuesta procesada en el IDE"
+
         save_data(data)
         notify_pom2_sock("PostToolUse", {
-            "tool_name": "Bash" if tname == "run_command" else tname,
+            "tool_name": "AskUserQuestion" if is_q else ("Bash" if tname == "run_command" else tname),
             "status": "error" if err else "ok",
             "stdout": payload.get("stdout", "") or ("Error: " + str(err) if err else "✓ PASSED"),
             "command": data.get("detail", "")

@@ -15,7 +15,7 @@ Item {
         color: Theme.bg
         border.color: Theme.border
         border.width: 1
-        radius: 8
+        radius: 0
         clip: true
 
         Column {
@@ -32,7 +32,7 @@ Item {
                 Text {
                     text: "DIFF // " + (diffRoot.filePath || "patch")
                     font.family: Theme.font
-                    font.pixelSize: 9
+                    font.pixelSize: Theme.fontSizeSm
                     font.bold: true
                     color: Theme.accent
                     elide: Text.ElideMiddle
@@ -41,9 +41,9 @@ Item {
                 }
 
                 Rectangle {
-                    width: 24
+                    width: 32
                     height: 18
-                    radius: 3
+                    radius: 0
                     color: closeMouse.containsMouse ? "#221313" : Theme.surface
                     border.color: closeMouse.containsMouse ? Theme.danger : Theme.separator
                     border.width: 1
@@ -51,9 +51,10 @@ Item {
 
                     Text {
                         anchors.centerIn: parent
-                        text: "✕"
+                        text: "ESC"
                         font.family: Theme.font
-                        font.pixelSize: 8
+                        font.pixelSize: Theme.fontSizeSm
+                        font.bold: true
                         color: closeMouse.containsMouse ? Theme.danger : Theme.muted
                     }
 

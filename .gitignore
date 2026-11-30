@@ -1,5 +1,8 @@
 __pycache__/
 *.pyc
+*.log
 
-# Agents
+# Agents & temporary caches
 .agents/
+graphify-out/
+skills-lock.json

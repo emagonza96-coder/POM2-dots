@@ -50,7 +50,7 @@ Item {
                 Text {
                     text: tickerRoot.projectName + " · " + tickerRoot.agentName
                     font.family: Theme.font
-                    font.pixelSize: 8
+                    font.pixelSize: Theme.fontSizeSm
                     font.bold: true
                     color: Theme.text
                     anchors.verticalCenter: parent.verticalCenter
@@ -65,7 +65,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: (AgentBridge.currentStep > 0 ? (AgentBridge.currentStep + "/" + (AgentBridge.totalSteps || 4)) : "ACTIVE")
                 font.family: Theme.font
-                font.pixelSize: 7
+                font.pixelSize: Theme.fontSizeSm
                 font.bold: true
                 color: Theme.muted
             }
@@ -74,13 +74,13 @@ Item {
         // Fila 2: Icono herramienta + Ruta de archivo o comando
         Row {
             width: parent.width
-            height: 12
+            height: 14
             spacing: 5
 
             Text {
-                text: tickerRoot.isBash ? "󰞷 Bash" : (tickerRoot.toolName.toLowerCase() === "read" ? "📄 Read" : "✎ Edit")
+                text: tickerRoot.isBash ? "󰞷 BASH" : (tickerRoot.toolName.toLowerCase().includes("read") ? "󰈙 READ" : "󰘦 EDIT")
                 font.family: Theme.font
-                font.pixelSize: 7
+                font.pixelSize: Theme.fontSizeSm
                 font.bold: true
                 color: tickerRoot.isBash ? Theme.amber : Theme.accent
                 anchors.verticalCenter: parent.verticalCenter
@@ -89,7 +89,7 @@ Item {
             Text {
                 text: tickerRoot.isBash ? ((tickerRoot.bashOut && tickerRoot.bashOut.command) || tickerRoot.filePath || "terminal command") : (tickerRoot.filePath || "inspection...")
                 font.family: Theme.font
-                font.pixelSize: 7
+                font.pixelSize: Theme.fontSizeSm
                 color: Theme.muted
                 elide: Text.ElideMiddle
                 width: parent.width - 60
@@ -97,11 +97,11 @@ Item {
             }
         }
 
-        // Fila 3: Recuadro interno con 2 líneas (código o terminal)
+        // Fila 3: Recuadro interno táctico (código o terminal)
         Rectangle {
             width: parent.width
-            height: 28
-            radius: 4
+            height: 38
+            radius: 0
             color: clickArea.containsMouse ? "#112213" : "#0e180f"
             border.color: clickArea.containsMouse ? Theme.accent : "#1e2e1f"
             border.width: 1
@@ -110,9 +110,9 @@ Item {
             // Vista para COMANDOS BASH / TERMINAL (§13.2 Sub-Caja de Terminal)
             Column {
                 anchors.fill: parent
-                anchors.margins: 2
+                anchors.margins: 4
                 anchors.leftMargin: 6
-                spacing: 1
+                spacing: 2
                 visible: tickerRoot.isBash
 
                 Row {
@@ -121,18 +121,18 @@ Item {
                     Text {
                         text: "$"
                         font.family: Theme.font
-                        font.pixelSize: 7
+                        font.pixelSize: Theme.fontSizeSm
                         font.bold: true
                         color: "#5a7a5e"
-                        width: 8
+                        width: 10
                     }
                     Text {
                         text: (tickerRoot.bashOut && tickerRoot.bashOut.command) || tickerRoot.filePath || "Proceso de terminal activo..."
                         font.family: Theme.font
-                        font.pixelSize: 7
+                        font.pixelSize: Theme.fontSizeSm
                         color: Theme.text
                         elide: Text.ElideRight
-                        width: parent.width - 18
+                        width: parent.width - 22
                     }
                 }
 
@@ -142,17 +142,17 @@ Item {
                     Text {
                         text: (tickerRoot.bashOut && tickerRoot.bashOut.isFailed) ? "✗" : ((tickerRoot.bashOut && tickerRoot.bashOut.isPassed) ? "✓" : "›")
                         font.family: Theme.font
-                        font.pixelSize: 7
+                        font.pixelSize: Theme.fontSizeSm
                         color: (tickerRoot.bashOut && tickerRoot.bashOut.isFailed) ? Theme.danger : ((tickerRoot.bashOut && tickerRoot.bashOut.isPassed) ? Theme.accent : Theme.muted)
-                        width: 8
+                        width: 10
                     }
                     Text {
                         text: (tickerRoot.bashOut && tickerRoot.bashOut.lastLine) || "Ejecutando comando..."
                         font.family: Theme.font
-                        font.pixelSize: 7
+                        font.pixelSize: Theme.fontSizeSm
                         color: (tickerRoot.bashOut && tickerRoot.bashOut.isFailed) ? Theme.danger : ((tickerRoot.bashOut && tickerRoot.bashOut.isPassed) ? Theme.accent : Theme.muted)
                         elide: Text.ElideRight
-                        width: parent.width - 18
+                        width: parent.width - 22
                     }
                 }
             }
@@ -160,9 +160,9 @@ Item {
             // Vista para ARCHIVOS DE CÓDIGO (Read / Edit)
             Column {
                 anchors.fill: parent
-                anchors.margins: 2
+                anchors.margins: 4
                 anchors.leftMargin: 6
-                spacing: 1
+                spacing: 2
                 visible: !tickerRoot.isBash
 
                 Row {
@@ -171,17 +171,17 @@ Item {
                     Text {
                         text: String(tickerRoot.lineStart)
                         font.family: Theme.font
-                        font.pixelSize: 7
+                        font.pixelSize: Theme.fontSizeSm
                         color: Theme.muted
-                        width: 14
+                        width: 16
                     }
                     Text {
                         text: tickerRoot.lines.length > 0 ? tickerRoot.lines[0] : "// Leyendo archivo..."
                         font.family: Theme.font
-                        font.pixelSize: 7
+                        font.pixelSize: Theme.fontSizeSm
                         color: Theme.text
                         elide: Text.ElideRight
-                        width: parent.width - 24
+                        width: parent.width - 26
                     }
                 }
 
@@ -192,17 +192,17 @@ Item {
                     Text {
                         text: String(tickerRoot.lineStart + 1)
                         font.family: Theme.font
-                        font.pixelSize: 7
+                        font.pixelSize: Theme.fontSizeSm
                         color: Theme.muted
-                        width: 14
+                        width: 16
                     }
                     Text {
                         text: tickerRoot.lines.length > 1 ? tickerRoot.lines[1] : ""
                         font.family: Theme.font
-                        font.pixelSize: 7
+                        font.pixelSize: Theme.fontSizeSm
                         color: Theme.text
                         elide: Text.ElideRight
-                        width: parent.width - 24
+                        width: parent.width - 26
                     }
                 }
             }

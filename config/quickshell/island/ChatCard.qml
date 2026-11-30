@@ -71,9 +71,9 @@ Item {
                 }
 
                 Text {
-                    text: chatCardRoot.streaming ? "Streaming a 60fps..." : "CLI Ready"
+                    text: chatCardRoot.streaming ? "CLI Transmitiendo..." : "CLI en línea"
                     font.family: Theme.font
-                    font.pixelSize: 8
+                    font.pixelSize: Theme.fontSizeSm
                     color: Theme.muted
                     anchors.verticalCenter: parent.verticalCenter
                 }
@@ -83,9 +83,9 @@ Item {
                 id: closeBtn
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: 48
-                height: 16
-                radius: 3
+                width: 52
+                height: 18
+                radius: 0
                 color: "transparent"
                 border.color: Theme.separator
                 border.width: 1
@@ -94,7 +94,7 @@ Item {
                     anchors.centerIn: parent
                     text: "CLOSE"
                     font.family: Theme.font
-                    font.pixelSize: 7
+                    font.pixelSize: Theme.fontSizeSm
                     color: Theme.muted
                 }
 
@@ -147,12 +147,12 @@ Item {
                         Rectangle {
                             width: 52
                             height: 18
-                            radius: 3
-                            color: "#122014"
+                            radius: 0
+                            color: Theme.surfaceSubtle
                             border.color: Theme.separator
                             border.width: 1
 
-                            Text { anchors.centerIn: parent; text: "COPY"; font.family: Theme.font; font.pixelSize: 7; color: Theme.accent }
+                            Text { anchors.centerIn: parent; text: "COPY"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.accent }
 
                             MouseArea {
                                 anchors.fill: parent
@@ -165,14 +165,14 @@ Item {
                         }
 
                         Rectangle {
-                            width: 90
+                            width: 100
                             height: 18
-                            radius: 3
-                            color: "#122014"
+                            radius: 0
+                            color: Theme.surfaceSubtle
                             border.color: Theme.separator
                             border.width: 1
 
-                            Text { anchors.centerIn: parent; text: "RUN IN TERMINAL"; font.family: Theme.font; font.pixelSize: 7; color: Theme.amber }
+                            Text { anchors.centerIn: parent; text: "RUN IN TERMINAL"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.amber }
 
                             MouseArea {
                                 anchors.fill: parent

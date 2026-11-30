@@ -34,11 +34,11 @@ Item {
     property real pupilY: 0.0
     property real animTime: 0.0
 
-    // Animación de respiración y física cuando está activo
+    // Animación de respiración y física cuando está activo (solo si el notch está expandido > 26px)
     Timer {
         id: animTimer
         interval: 16
-        running: companionRoot.stateName !== "idle" || companionRoot.jumpSquash > 0.01
+        running: companionRoot.visible && (typeof islandWindow !== "undefined" ? islandWindow.notchHeight > 26 : true) && (companionRoot.stateName !== "idle" || companionRoot.jumpSquash > 0.01)
         repeat: true
         onTriggered: {
             companionRoot.animTime += 16

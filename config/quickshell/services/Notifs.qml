@@ -67,6 +67,15 @@ Singleton {
         notifsRoot.unreadCount++
         saveState()
 
+        let appLower = (item.appName || "").toLowerCase()
+        let sumLower = (item.summary || "").toLowerCase()
+        let bodyLower = (item.body || "").toLowerCase()
+        let isAgyQuestion = appLower.includes("antigravity") && (sumLower.includes("question") || sumLower.includes("pregunta") || bodyLower.includes("question") || bodyLower.includes("pregunta"))
+        if (isAgyQuestion) {
+            AgentBridge.forceQuestionSync()
+            return
+        }
+
         // Si DND está activo o es Low, no mostrar popup flotante
         if (notifsRoot.dnd || notif.urgency === NotificationUrgency.Low) {
             return

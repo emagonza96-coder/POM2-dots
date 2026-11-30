@@ -1,8 +1,6 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.Services.Mpris
-import Quickshell.Services.UPower
 import ".."
 import "../components"
 
@@ -12,21 +10,6 @@ Item {
 
     property bool showDiff: false
 
-    function isSpotify(p) {
-        if (!p) return false
-        let id = String(p.identity || "").toLowerCase()
-        let de = String(p.desktopEntry || "").toLowerCase()
-        return id.includes("spotify") || de.includes("spotify")
-    }
-
-    readonly property var activePlayer: {
-        if (!Mpris.players || !Mpris.players.values) return null
-        return Mpris.players.values.find(p => p && splitRoot.isSpotify(p) && p.playbackState === MprisPlaybackState.Playing)
-            || Mpris.players.values.find(p => p && splitRoot.isSpotify(p) && p.trackTitle && p.trackTitle.length > 0)
-            || null
-    }
-
-    // Estado Git para la píldora de desarrollo (§6.4)
     property string gitBranch: "main"
     property int gitDirty: 0
 
@@ -53,537 +36,330 @@ Item {
         }
     }
 
+    Process {
+        id: stopProc
+    }
+
+    function stopTurn() {
+        if (AgentBridge.currentRequest !== null) {
+            AgentBridge.deny(AgentBridge.currentRequest.requestId, "Turn stopped by user")
+        } else {
+            stopProc.command = ["bash", "-c", "python3 -c 'import json, os; p=\"/tmp/pom2-agent.json\"; d=json.load(open(p)) if os.path.exists(p) else {}; d[\"state\"]=\"idle\"; d[\"active\"]=False; json.dump(d, open(p,\"w\"))'"]
+            stopProc.running = true
+            AgentBridge.isAgentWorking = false
+        }
+    }
+
     Row {
         anchors.fill: parent
-        anchors.margins: 8
+        anchors.margins: 4
+        anchors.leftMargin: 8
+        anchors.rightMargin: 8
         spacing: 8
-        visible: !splitRoot.showDiff
 
+        // Telemetría del agente
         Column {
-            width: 316
+            width: parent.width - 248 - 8
             height: parent.height
-            spacing: 4
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 3
 
-            // Fila 1: Cabecera con Ojo, Proyecto, Agente y Pasos
-            Row {
-                width: parent.width
-                spacing: 8
-
-                Rectangle {
-                    width: 22
-                    height: 22
-                    radius: 3
-                    color: "#0a140b"
-                    border.color: Theme.separator
-                    border.width: 1
-
-                    Eye {
-                        anchors.centerIn: parent
-                    }
-                }
-
-                Rectangle {
-                    width: 7
-                    height: 7
-                    radius: 4
-                    color: AgentBridge.isAgentWorking ? Theme.accent : Theme.muted
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-
-                Text {
-                    text: AgentBridge.currentProject || "POM-2 Island"
-                    font.family: Theme.font
-                    font.pixelSize: 10
-                    font.bold: true
-                    color: Theme.text
-                    elide: Text.ElideRight
-                    width: 130
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-
-                Text {
-                    text: "[" + (AgentBridge.currentAgent || "system") + "]"
-                    font.family: Theme.font
-                    font.pixelSize: 9
-                    color: Theme.accent
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-
-                Text {
-                    text: AgentBridge.currentStep > 0 ? (AgentBridge.currentStep + "/" + (AgentBridge.totalSteps || AgentBridge.currentStep)) : ""
-                    font.family: Theme.font
-                    font.pixelSize: 9
-                    color: Theme.muted
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
-
-            // Fila 2: Herramienta en curso o detalle de reposo
+            // Fila 1: Ojo, Proyecto, Agente, Estado
             Row {
                 width: parent.width
                 spacing: 6
 
-                readonly property bool hasBash: AgentBridge.liveBashOutput !== null
-                readonly property string toolStr: AgentBridge.currentTool || "Working"
+                Rectangle {
+                    width: 16
+                    height: 16
+                    radius: 0
+                    color: Theme.surfaceSubtle
+                    border.color: Theme.separator
+                    border.width: 1
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Eye {
+                        anchors.centerIn: parent
+                        width: 12
+                        height: 12
+                    }
+                }
 
                 Text {
-                    text: AgentBridge.isAgentWorking ? (parent.hasBash ? "󰞷" : "›") : "•"
+                    text: AgentBridge.currentProject || "POM-2"
                     font.family: Theme.font
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.fontSizeSm
                     font.bold: true
+                    color: Theme.text
+                    elide: Text.ElideRight
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: "·"
+                    font.family: Theme.font
+                    font.pixelSize: Theme.fontSizeSm
+                    color: Theme.muted
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Rectangle {
+                    height: 14
+                    width: agBadge.implicitWidth + 8
+                    radius: 0
+                    color: Theme.surfaceSubtle
+                    border.color: Theme.separator
+                    border.width: 1
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Text {
+                        id: agBadge
+                        anchors.centerIn: parent
+                        text: "[" + (AgentBridge.currentAgent ? AgentBridge.currentAgent.toUpperCase() : "AGENT") + "]"
+                        font.family: Theme.font
+                        font.pixelSize: Theme.fontSizeSm
+                        color: AgentBridge.isAgentWorking ? Theme.accent : Theme.muted
+                    }
+                }
+
+                Rectangle {
+                    width: 5
+                    height: 5
+                    radius: 0
                     color: AgentBridge.isAgentWorking ? Theme.accent : Theme.muted
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
                 Text {
+                    text: AgentBridge.isAgentWorking ? "ACTIVO" : "REPOSO"
+                    font.family: Theme.font
+                    font.pixelSize: Theme.fontSizeSm
+                    font.bold: true
+                    color: AgentBridge.isAgentWorking ? Theme.accent : Theme.muted
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            // Fila 2: Herramienta y objetivo actual
+            Row {
+                width: parent.width
+                spacing: 6
+
+                Text {
+                    text: "›"
+                    font.family: Theme.font
+                    font.pixelSize: Theme.fontSizeSm
+                    color: Theme.accent
+                }
+
+                Text {
+                    width: parent.width - 20
                     text: {
                         if (AgentBridge.isAgentWorking) {
-                            if (parent.hasBash && AgentBridge.liveBashOutput.command) {
-                                return "Bash · " + AgentBridge.liveBashOutput.command
-                            }
-                            let tLower = (AgentBridge.currentTool || "").toLowerCase()
-                            let target = AgentBridge.currentTarget || ""
-                            let disp = target.includes("/") ? target.split("/").pop() : target
-                            if (tLower.includes("bash") || tLower.includes("run") || tLower.includes("command")) {
-                                return "Ejecutando · " + (target || "comando...")
-                            }
-                            if (tLower.includes("edit") || tLower.includes("replace")) {
-                                return "Editando · " + (disp || "archivo...")
-                            }
-                            if (tLower.includes("write")) {
-                                return "Creando · " + (disp || "archivo...")
-                            }
-                            if (tLower.includes("read") || tLower.includes("view") || tLower.includes("inspect")) {
-                                return "Leyendo · " + (disp || "archivo...")
-                            }
-                            if (tLower.includes("grep") || tLower.includes("search") || tLower.includes("find")) {
-                                return "Buscando · " + (target || "término...")
-                            }
-                            if (tLower.includes("list") || tLower.includes("dir")) {
-                                return "Listando · " + (disp || "directorio...")
-                            }
-                            if (tLower.includes("ask") || tLower.includes("question")) {
-                                return "Pregunta · Esperando respuesta del usuario..."
-                            }
-                            if (tLower.includes("inference") || tLower.includes("think")) {
-                                return "Pensando · Analizando contexto..."
-                            }
-                            return (AgentBridge.currentTool || "Trabajando") + " · " + (disp || "procesando...")
+                            let t = AgentBridge.currentTool || "Ejecutando"
+                            let tgt = AgentBridge.currentTarget || ""
+                            return t + (tgt ? (" · " + tgt) : "")
                         }
-                        return "En espera de comandos // HUD reposo"
+                        return "Rama: " + splitRoot.gitBranch + (splitRoot.gitDirty > 0 ? (" (+" + splitRoot.gitDirty + " mod)") : " (limpio)")
                     }
                     font.family: Theme.font
-                    font.pixelSize: 9
+                    font.pixelSize: Theme.fontSizeSm
                     color: AgentBridge.isAgentWorking ? Theme.text : Theme.muted
-                    elide: Text.ElideMiddle
-                    width: parent.width - 24
-                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
                 }
             }
 
-            // Fila 3: Salida terminal en vivo o Diff summary interactivo (§6.4 & §13.2)
-            Item {
-                width: parent.width
-                height: 20
-
-                readonly property var bashOut: AgentBridge.liveBashOutput
-                readonly property var lastPayload: AgentBridge.lastEvent ? (AgentBridge.lastEvent.payload || {}) : {}
-                readonly property int adds: lastPayload.diff_additions || 0
-                readonly property int dels: lastPayload.diff_deletions || 0
-                readonly property string fpath: lastPayload.file_path || (String(AgentBridge.currentTarget || "").includes("/") ? AgentBridge.currentTarget.split("/").pop() : "")
-
-                // Caso A: Línea de salida de Bash / Terminal
-                Row {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-                    width: parent.width
-                    visible: parent.bashOut !== null
-
-                    Text {
-                        text: "›"
-                        font.family: Theme.font
-                        font.pixelSize: 9
-                        font.bold: true
-                        color: parent.parent.bashOut && parent.parent.bashOut.isFailed ? Theme.danger : (parent.parent.bashOut && parent.parent.bashOut.isPassed ? Theme.accent : "#5a7a5e")
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Text {
-                        text: parent.parent.bashOut ? parent.parent.bashOut.lastLine : ""
-                        font.family: Theme.font
-                        font.pixelSize: 8
-                        color: parent.parent.bashOut && parent.parent.bashOut.isFailed ? Theme.danger : (parent.parent.bashOut && parent.parent.bashOut.isPassed ? Theme.accent : Theme.muted)
-                        elide: Text.ElideMiddle
-                        width: parent.width - 16
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
-
-                // Caso B: Diff de archivos modificados
-                Row {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
-                    visible: parent.bashOut === null && (parent.fpath !== "" || parent.adds > 0 || parent.dels > 0)
-
-                    Text {
-                        text: "› " + (parent.fpath || "patch")
-                        font.family: Theme.font
-                        font.pixelSize: 9
-                        color: Theme.text
-                        elide: Text.ElideMiddle
-                        width: 180
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Text {
-                        text: "+" + parent.adds
-                        font.family: Theme.font
-                        font.pixelSize: 9
-                        font.bold: true
-                        color: Theme.accent
-                        visible: parent.adds > 0
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Text {
-                        text: "-" + parent.dels
-                        font.family: Theme.font
-                        font.pixelSize: 9
-                        font.bold: true
-                        color: Theme.danger
-                        visible: parent.dels > 0
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    visible: parent.bashOut === null && (parent.fpath !== "" || parent.adds > 0 || parent.dels > 0)
-                    onClicked: {
-                        let diffText = parent.lastPayload.diff || ("--- " + parent.fpath + "\n+++ " + parent.fpath + "\n@@ -1,4 +1,6 @@\n+ // Modificaciones registradas en la isla\n")
-                        diffViewer.diffText = diffText
-                        diffViewer.filePath = parent.fpath
-                        splitRoot.showDiff = true
-                    }
-                }
-            }
-
-            // Fila 4: Previsualización de Código en vivo (Live Code Preview al pasar el cursor)
+            // Fila 3: Código o diff previo clickeable
             Rectangle {
                 width: parent.width
                 height: 18
-                radius: 3
-                color: codeHoverM.containsMouse ? "#112213" : "#0a140b"
-                border.color: codeHoverM.containsMouse ? Theme.accent : Theme.separator
+                radius: 0
+                color: Theme.surfaceSubtle
+                border.color: Theme.separator
                 border.width: 1
-                visible: AgentBridge.liveCodeSnippet !== null
 
                 Row {
                     anchors.fill: parent
-                    anchors.leftMargin: 6
-                    anchors.rightMargin: 6
-                    spacing: 6
+                    anchors.margins: 2
+                    anchors.leftMargin: 4
+                    spacing: 4
 
                     Text {
-                        text: "✎"
+                        text: AgentBridge.liveCodeSnippet ? ("✎ " + AgentBridge.liveCodeSnippet.file_path) : ("󰘬 " + splitRoot.gitBranch)
                         font.family: Theme.font
-                        font.pixelSize: 8
+                        font.pixelSize: Theme.fontSizeSm
+                        color: Theme.muted
+                        elide: Text.ElideRight
+                        width: parent.width - 60
+                    }
+
+                    Text {
+                        text: AgentBridge.filesModified.length > 0 ? (AgentBridge.filesModified.length + " arch.") : ""
+                        font.family: Theme.font
+                        font.pixelSize: Theme.fontSizeSm
                         color: Theme.accent
-                        anchors.verticalCenter: parent.verticalCenter
+                        visible: AgentBridge.filesModified.length > 0
+                    }
+                }
+            }
+        }
+
+        // Separador vertical
+        Rectangle {
+            width: 1
+            height: parent.height - 4
+            color: Theme.separator
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        // Control activo del agente
+        Column {
+            width: 240
+            height: parent.height
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+
+            // Fila 1: Cuota 5H + indicador
+            Row {
+                width: parent.width
+                spacing: 6
+
+                Text {
+                    text: "5H CUOTA:"
+                    font.family: Theme.font
+                    font.pixelSize: Theme.fontSizeSm
+                    font.bold: true
+                    color: Theme.muted
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                SegBar {
+                    value: 0.65
+                    segments: 6
+                    blockWidth: 10
+                    blockHeight: 8
+                    activeColor: Theme.accent
+                    inactiveColor: Theme.surfaceSubtle
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: "65%"
+                    font.family: Theme.font
+                    font.pixelSize: Theme.fontSizeSm
+                    color: Theme.accent
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            // Fila 2: Botón Ver Diffs
+            Rectangle {
+                width: parent.width
+                height: 18
+                radius: 0
+                color: diffM.containsMouse ? Theme.surface : Theme.surfaceSubtle
+                border.color: diffM.containsMouse ? Theme.accent : Theme.separator
+                border.width: 1
+
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 4
+
+                    Text {
+                        text: "󰘦"
+                        font.family: Theme.font
+                        font.pixelSize: Theme.fontSizeSm
+                        color: Theme.accent
                     }
 
                     Text {
-                        text: {
-                            let snip = AgentBridge.liveCodeSnippet
-                            if (!snip) return ""
-                            let fname = snip.file_path ? snip.file_path.split("/").pop() : "código"
-                            let l = snip.new_string ? snip.new_string.split("\n")[0] : (snip.old_string ? snip.old_string.split("\n")[0] : "")
-                            return fname + (l ? (" · " + l.trim()) : "")
-                        }
+                        text: "VER DIFFS (" + AgentBridge.filesModified.length + " archivos)"
                         font.family: Theme.font
-                        font.pixelSize: 8
-                        color: codeHoverM.containsMouse ? Theme.accent : Theme.text
-                        elide: Text.ElideMiddle
-                        width: parent.width - 40
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Text {
-                        text: "IDE 󰁕"
-                        font.family: Theme.font
-                        font.pixelSize: 7
+                        font.pixelSize: Theme.fontSizeSm
                         font.bold: true
-                        color: codeHoverM.containsMouse ? Theme.accent : Theme.muted
-                        anchors.verticalCenter: parent.verticalCenter
+                        color: diffM.containsMouse ? Theme.accent : Theme.text
                     }
                 }
 
                 MouseArea {
-                    id: codeHoverM
+                    id: diffM
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        Fsm.ideViewExpanded = true
+                        Fsm.showDiffPreview = !Fsm.showDiffPreview
+                    }
+                }
+            }
+
+            // Fila 3: Botones Transcript e Interrumpir Turno
+            Row {
+                width: parent.width
+                spacing: 6
+
+                // [ Transcript / Inspector ]
+                Rectangle {
+                    width: (parent.width - 6) / 2
+                    height: 18
+                    radius: 0
+                    color: trM.containsMouse ? Theme.surface : Theme.surfaceSubtle
+                    border.color: trM.containsMouse ? Theme.accent : Theme.separator
+                    border.width: 1
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 3
+                        Text { text: "󰈙"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.muted }
+                        Text {
+                            text: "INSPECTOR"
+                            font.family: Theme.font
+                            font.pixelSize: Theme.fontSizeSm
+                            color: trM.containsMouse ? Theme.accent : Theme.muted
+                        }
+                    }
+
+                    MouseArea {
+                        id: trM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            Fsm.ideViewExpanded = !Fsm.ideViewExpanded
+                        }
+                    }
+                }
+
+                // [ Detener Turno ]
+                Rectangle {
+                    width: (parent.width - 6) / 2
+                    height: 18
+                    radius: 0
+                    color: stopM.containsMouse ? "#2b1010" : Theme.surfaceSubtle
+                    border.color: stopM.containsMouse ? Theme.danger : Theme.separator
+                    border.width: 1
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 3
+                        Text { text: "󰓛"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.danger }
+                        Text {
+                            text: "DETENER"
+                            font.family: Theme.font
+                            font.pixelSize: Theme.fontSizeSm
+                            font.bold: true
+                            color: stopM.containsMouse ? Theme.danger : Theme.muted
+                        }
+                    }
+
+                    MouseArea {
+                        id: stopM
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: splitRoot.stopTurn()
                     }
                 }
             }
         }
-
-        // Línea vertical divisoria (1px solid #1e2e1f §6.4)
-        Rectangle {
-            width: 1
-            height: parent.height
-            color: Theme.separator
-        }
-
-        // Grid 2x2 de píldoras tácticas
-        Grid {
-            width: 218
-            height: parent.height
-            columns: 2
-            spacing: 6
-
-            // 1. PÍLDORA GIT STATUS
-            Rectangle {
-                width: 106
-                height: 46
-                radius: 6
-                color: Theme.surface
-                border.color: splitRoot.gitDirty > 0 ? Theme.amber : Theme.separator
-                border.width: 1
-
-                Column {
-                    anchors.fill: parent
-                    anchors.margins: 5
-                    spacing: 3
-
-                    Row {
-                        spacing: 4
-                        Text { text: "󰘬"; font.family: Theme.font; font.pixelSize: 8; color: Theme.accent }
-                        Text { text: "GIT REPO"; font.family: Theme.font; font.pixelSize: 8; font.bold: true; color: Theme.muted }
-                    }
-
-                    Text {
-                        text: splitRoot.gitBranch
-                        font.family: Theme.font
-                        font.pixelSize: 8
-                        font.bold: true
-                        color: Theme.text
-                        elide: Text.ElideRight
-                        width: parent.width
-                    }
-
-                    Row {
-                        spacing: 4
-                        Text {
-                            text: splitRoot.gitDirty > 0 ? (splitRoot.gitDirty + " dirty") : "clean ✓"
-                            font.family: Theme.font
-                            font.pixelSize: 7
-                            font.bold: true
-                            color: splitRoot.gitDirty > 0 ? Theme.amber : Theme.accent
-                        }
-                        Text {
-                            text: "· " + (AgentBridge.filesModified.length > 0 ? (AgentBridge.filesModified.length + " mod") : "sync")
-                            font.family: Theme.font
-                            font.pixelSize: 7
-                            color: Theme.muted
-                        }
-                    }
-                }
-            }
-
-            // 2. PÍLDORA SPOTIFY CON CONTROLES TÁCTICOS
-            Rectangle {
-                width: 106
-                height: 46
-                radius: 6
-                color: Theme.surface
-                border.color: Theme.separator
-                border.width: 1
-
-                Column {
-                    anchors.fill: parent
-                    anchors.margins: 5
-                    spacing: 2
-
-                    Row {
-                        spacing: 4
-                        Text { text: "󰓇"; font.family: Theme.font; font.pixelSize: 8; color: Theme.accent }
-                        Text { text: "MEDIA"; font.family: Theme.font; font.pixelSize: 8; font.bold: true; color: Theme.muted }
-                    }
-
-                    Text {
-                        text: splitRoot.activePlayer && splitRoot.activePlayer.trackTitle ? (splitRoot.activePlayer.trackArtist ? (splitRoot.activePlayer.trackArtist + " - " + splitRoot.activePlayer.trackTitle) : splitRoot.activePlayer.trackTitle) : "Offline"
-                        font.family: Theme.font
-                        font.pixelSize: 7
-                        color: splitRoot.activePlayer ? Theme.text : Theme.muted
-                        elide: Text.ElideRight
-                        width: parent.width
-                    }
-
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 12
-
-                        Text {
-                            text: "󰒮"
-                            font.family: Theme.font
-                            font.pixelSize: 9
-                            color: prevM.containsMouse ? Theme.accent : Theme.muted
-                            MouseArea {
-                                id: prevM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: if (splitRoot.activePlayer) splitRoot.activePlayer.previous()
-                            }
-                        }
-
-                        Text {
-                            text: (splitRoot.activePlayer && splitRoot.activePlayer.playbackState === MprisPlaybackState.Playing) ? "󰏤" : "󰐊"
-                            font.family: Theme.font
-                            font.pixelSize: 9
-                            color: playM.containsMouse ? Theme.accent : Theme.text
-                            MouseArea {
-                                id: playM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: if (splitRoot.activePlayer) splitRoot.activePlayer.togglePlaying()
-                            }
-                        }
-
-                        Text {
-                            text: "󰒭"
-                            font.family: Theme.font
-                            font.pixelSize: 9
-                            color: nextM.containsMouse ? Theme.accent : Theme.muted
-                            MouseArea {
-                                id: nextM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: if (splitRoot.activePlayer) splitRoot.activePlayer.next()
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. PÍLDORA CUOTA DE AGENTE / TOKENS 5H
-            Rectangle {
-                width: 106
-                height: 46
-                radius: 6
-                color: Theme.surface
-                border.color: Theme.separator
-                border.width: 1
-
-                Column {
-                    anchors.fill: parent
-                    anchors.margins: 5
-                    spacing: 3
-
-                    Row {
-                        spacing: 4
-                        Text { text: "󰚩"; font.family: Theme.font; font.pixelSize: 8; color: Theme.accent }
-                        Text {
-                            text: (AgentBridge.currentAgent ? AgentBridge.currentAgent.toUpperCase() : "CLAUDE")
-                            font.family: Theme.font
-                            font.pixelSize: 8
-                            font.bold: true
-                            color: Theme.muted
-                        }
-                    }
-
-                    Text {
-                        text: "5H QUOTA"
-                        font.family: Theme.font
-                        font.pixelSize: 7
-                        font.bold: true
-                        color: Theme.accent
-                    }
-
-                    Row {
-                        spacing: 4
-
-                        SegBar {
-                            value: 0.58
-                            segments: 4
-                            blockWidth: 8
-                            blockHeight: 6
-                            activeColor: Theme.accent
-                        }
-
-                        Text {
-                            text: "58%"
-                            font.family: Theme.font
-                            font.pixelSize: 7
-                            font.bold: true
-                            color: Theme.muted
-                        }
-                    }
-                }
-            }
-
-            // 4. PÍLDORA FOCO A TERMINAL KITTY
-            Rectangle {
-                width: 106
-                height: 46
-                radius: 6
-                color: focusMouse.containsMouse ? "#112213" : Theme.surface
-                border.color: focusMouse.containsMouse ? Theme.accent : Theme.separator
-                border.width: 1
-
-                Column {
-                    anchors.fill: parent
-                    anchors.margins: 5
-                    spacing: 3
-
-                    Row {
-                        spacing: 4
-                        Text { text: "󰆍"; font.family: Theme.font; font.pixelSize: 8; color: Theme.accent }
-                        Text { text: "TERMINAL"; font.family: Theme.font; font.pixelSize: 8; font.bold: true; color: Theme.muted }
-                    }
-
-                    Rectangle {
-                        width: parent.width
-                        height: 18
-                        radius: 2
-                        color: focusMouse.containsMouse ? Theme.accent : "#081109"
-                        border.color: Theme.accent
-                        border.width: 1
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "FOCUS KITTY 󰁕"
-                            font.family: Theme.font
-                            font.pixelSize: 7
-                            font.bold: true
-                            color: focusMouse.containsMouse ? Theme.bg : Theme.accent
-                        }
-                    }
-                }
-
-                MouseArea {
-                    id: focusMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: AgentBridge.terminal()
-                }
-            }
-        }
-    }
-
-    // Visor de Diffs embebido
-    DiffView {
-        id: diffViewer
-        anchors.fill: parent
-        visible: splitRoot.showDiff
-        onCloseRequested: splitRoot.showDiff = false
     }
 }

@@ -58,9 +58,9 @@ Item {
                 id: cancelBtn
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: 48
+                width: 54
                 height: 18
-                radius: 3
+                radius: 0
                 color: "transparent"
                 border.color: Theme.separator
                 border.width: 1
@@ -69,7 +69,7 @@ Item {
                     anchors.centerIn: parent
                     text: "CANCEL"
                     font.family: Theme.font
-                    font.pixelSize: 7
+                    font.pixelSize: Theme.fontSizeSm
                     color: Theme.muted
                 }
 
@@ -86,7 +86,7 @@ Item {
         Rectangle {
             width: parent.width
             height: 52
-            radius: 6
+            radius: 0
             color: "#0a140b"
             border.color: Theme.border
             border.width: 1
@@ -100,7 +100,7 @@ Item {
                 Rectangle {
                     width: 40
                     height: 40
-                    radius: 4
+                    radius: 0
                     color: "#040805"
                     border.color: Theme.separator
                     border.width: 1
@@ -117,7 +117,7 @@ Item {
                 Rectangle {
                     width: 40
                     height: 40
-                    radius: 4
+                    radius: 0
                     color: "#040805"
                     border.color: Theme.separator
                     border.width: 1
@@ -140,7 +140,7 @@ Item {
                     Text {
                         text: dropCardRoot.fileName
                         font.family: Theme.font
-                        font.pixelSize: 9
+                        font.pixelSize: Theme.fontSizeSm
                         font.bold: true
                         color: Theme.text
                         elide: Text.ElideRight
@@ -149,7 +149,7 @@ Item {
                     Text {
                         text: dropCardRoot.filePath
                         font.family: Theme.font
-                        font.pixelSize: 8
+                        font.pixelSize: Theme.fontSizeSm
                         color: Theme.muted
                         elide: Text.ElideMiddle
                         width: parent.width
@@ -162,7 +162,7 @@ Item {
         Rectangle {
             width: parent.width
             height: 26
-            radius: 4
+            radius: 0
             color: "#0e180f"
             border.color: promptInput.activeFocus ? Theme.accent : Theme.separator
             border.width: 1
@@ -210,14 +210,14 @@ Item {
                 Rectangle {
                     width: 20
                     height: 18
-                    radius: 2
+                    radius: 0
                     color: Theme.border
                     anchors.verticalCenter: parent.verticalCenter
 
                     Text {
                         anchors.centerIn: parent
                         text: "⏎"
-                        font.pixelSize: 8
+                        font.pixelSize: Theme.fontSizeSm
                         color: Theme.bg
                     }
 

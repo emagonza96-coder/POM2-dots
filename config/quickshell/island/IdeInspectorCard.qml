@@ -7,15 +7,11 @@ Item {
     anchors.fill: parent
 
     readonly property var snippet: AgentBridge.liveCodeSnippet
-    readonly property string filePath: snippet ? (snippet.file_path || "src/main.rs") : (AgentBridge.currentTarget || "src/main.rs")
+    readonly property string filePath: snippet ? (snippet.file_path || AgentBridge.currentTarget || "inspección") : (AgentBridge.currentTarget || "inspección")
     readonly property string lang: snippet ? (snippet.lang || "CODE") : "CODE"
     readonly property string newCode: snippet ? (snippet.new_string || "") : ""
     readonly property string oldCode: snippet ? (snippet.old_string || "") : ""
-    readonly property var pipeline: AgentBridge.stepPipeline.length > 0 ? AgentBridge.stepPipeline : [
-        { name: "Read", status: "completed" },
-        { name: "Edit", status: "running" },
-        { name: "Bash", status: "pending" }
-    ]
+    readonly property var pipeline: AgentBridge.stepPipeline
     readonly property var bashOutput: AgentBridge.liveBashOutput
 
     focus: true
@@ -27,7 +23,7 @@ Item {
 
     // Efecto Typewriter (12ms por carácter para líneas añadidas §13.2)
     property int typedCharCount: 0
-    property string fullTargetLine: newCode.length > 0 ? newCode.split("\n")[0] : "const RATIO = 0.25 // Configured"
+    property string fullTargetLine: newCode.length > 0 ? newCode.split("\n")[0] : ""
     readonly property string animatedTypedText: fullTargetLine.substring(0, typedCharCount)
 
     Timer {
@@ -59,7 +55,7 @@ Item {
         anchors.margins: 6
         spacing: 4
 
-        // ── TOP TOOLBAR ──────────────────────────────────────────────────────
+        // Barra superior
         Item {
             width: parent.width
             height: 16
@@ -72,7 +68,7 @@ Item {
                 Text {
                     text: "LIVE // CODE INSPECTOR"
                     font.family: Theme.font
-                    font.pixelSize: 8
+                    font.pixelSize: Theme.fontSizeSm
                     font.bold: true
                     color: Theme.accent
                 }
@@ -80,7 +76,7 @@ Item {
                 Text {
                     text: "· " + (AgentBridge.currentProject || "POM-2 Project")
                     font.family: Theme.font
-                    font.pixelSize: 8
+                    font.pixelSize: Theme.fontSizeSm
                     color: Theme.muted
                 }
             }
@@ -91,8 +87,8 @@ Item {
                 spacing: 6
 
                 Rectangle {
-                    width: 58; height: 16
-                    radius: 2
+                    width: 72; height: 18
+                    radius: 0
                     color: "transparent"
                     border.color: minBtnM.containsMouse ? Theme.accent : Theme.separator
                     border.width: 1
@@ -101,7 +97,7 @@ Item {
                         anchors.centerIn: parent
                         text: "▲ MINIMIZE"
                         font.family: Theme.font
-                        font.pixelSize: 7
+                        font.pixelSize: Theme.fontSizeSm
                         font.bold: true
                         color: minBtnM.containsMouse ? Theme.accent : Theme.muted
                     }
@@ -117,20 +113,18 @@ Item {
             }
         }
 
-        // ── CONTENIDO PRINCIPAL: DOS COLUMNAS ────────────────────────────────
+        // Contenedor principal
         Row {
             width: parent.width
             height: parent.height - 22
             spacing: 6
 
-            // =================================================================
-            // COLUMNA IZQUIERDA (130px — Pipeline Checklist §13.2)
-            // =================================================================
+            // Columna izquierda (Pipeline Checklist §13.2)
             Rectangle {
                 width: 130
                 height: parent.height
-                radius: 4
-                color: "#081109"
+                radius: 0
+                color: Theme.surfaceSubtle
                 border.color: Theme.separator
                 border.width: 1
 
@@ -145,7 +139,7 @@ Item {
                         width: parent.width
 
                         Rectangle {
-                            width: 32; height: 32; radius: 3
+                            width: 32; height: 32; radius: 0
                             color: "#040905"
                             border.color: Theme.separator
                             border.width: 1
@@ -164,7 +158,7 @@ Item {
                             Text {
                                 text: AgentBridge.currentProject || "core"
                                 font.family: Theme.font
-                                font.pixelSize: 8
+                                font.pixelSize: Theme.fontSizeSm
                                 font.bold: true
                                 color: Theme.text
                                 elide: Text.ElideRight
@@ -174,7 +168,7 @@ Item {
                             Text {
                                 text: AgentBridge.currentAgent ? AgentBridge.currentAgent.toUpperCase() : "CLAUDE"
                                 font.family: Theme.font
-                                font.pixelSize: 7
+                                font.pixelSize: Theme.fontSizeSm
                                 color: Theme.accent
                             }
                         }
@@ -188,7 +182,7 @@ Item {
                     Text {
                         text: "PIPELINE CHECKLIST"
                         font.family: Theme.font
-                        font.pixelSize: 7
+                        font.pixelSize: Theme.fontSizeSm
                         font.bold: true
                         color: Theme.muted
                     }
@@ -213,7 +207,7 @@ Item {
                                         return "[·]"
                                     }
                                     font.family: Theme.font
-                                    font.pixelSize: 8
+                                    font.pixelSize: Theme.fontSizeSm
                                     font.bold: true
                                     color: {
                                         if (modelData.status === "completed") return Theme.accent
@@ -225,7 +219,7 @@ Item {
                                 Text {
                                     text: modelData.name
                                     font.family: Theme.font
-                                    font.pixelSize: 7
+                                    font.pixelSize: Theme.fontSizeSm
                                     color: modelData.status === "running" ? Theme.text : Theme.muted
                                     elide: Text.ElideRight
                                     width: parent.width - 24
@@ -236,19 +230,17 @@ Item {
                 }
             }
 
-            // =================================================================
-            // COLUMNA DERECHA (Visor de Código + Terminal Runner)
-            // =================================================================
+            // Columna derecha (Visor de Código + Terminal Runner)
             Column {
                 width: parent.width - 136
                 height: parent.height
                 spacing: 4
 
-                // ── CAJA DE CÓDIGO (Visor con Typewriter Effect) ─────────────
+                // Visor de código con efecto typewriter
                 Rectangle {
                     width: parent.width
-                    height: parent.height - 52
-                    radius: 4
+                    height: parent.height - 54
+                    radius: 0
                     color: "#0a130c"
                     border.color: Theme.border
                     border.width: 1
@@ -262,7 +254,7 @@ Item {
                         // Cabecera de archivo: [JS] kubejs/recipes.js ●
                         Item {
                             width: parent.width
-                            height: 14
+                            height: 16
 
                             Row {
                                 anchors.left: parent.left
@@ -272,7 +264,7 @@ Item {
                                 spacing: 6
 
                                 Rectangle {
-                                    width: 22; height: 12; radius: 2
+                                    width: 26; height: 14; radius: 0
                                     color: "#112213"
                                     border.color: Theme.accent
                                     border.width: 1
@@ -281,7 +273,7 @@ Item {
                                         anchors.centerIn: parent
                                         text: ideRoot.lang
                                         font.family: Theme.font
-                                        font.pixelSize: 6
+                                        font.pixelSize: Theme.fontSizeSm
                                         font.bold: true
                                         color: Theme.accent
                                     }
@@ -290,18 +282,18 @@ Item {
                                 Text {
                                     text: ideRoot.filePath
                                     font.family: Theme.font
-                                    font.pixelSize: 8
+                                    font.pixelSize: Theme.fontSizeSm
                                     font.bold: true
                                     color: Theme.text
                                     elide: Text.ElideMiddle
-                                    width: parent.width - 28
+                                    width: parent.width - 34
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
 
                             Rectangle {
                                 id: liveFileDot
-                                width: 5; height: 5; radius: 3
+                                width: 5; height: 5; radius: 0
                                 color: Theme.accent
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.right: parent.right
@@ -319,14 +311,14 @@ Item {
                             Row {
                                 spacing: 6
                                 width: parent.width
-                                Text { text: "10"; font.family: Theme.font; font.pixelSize: 7; color: Theme.muted; width: 28; horizontalAlignment: Text.AlignRight }
-                                Text { text: "import { Tag } from './constants'"; font.family: Theme.font; font.pixelSize: 7; color: Theme.muted }
+                                Text { text: "10"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.muted; width: 28; horizontalAlignment: Text.AlignRight }
+                                Text { text: "import { Tag } from './constants'"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.muted }
                             }
 
                             // Línea eliminada (-)
                             Rectangle {
                                 width: parent.width
-                                height: 14
+                                height: 16
                                 color: "#261414"
                                 visible: ideRoot.oldCode.length > 0
 
@@ -337,10 +329,10 @@ Item {
                                     anchors.leftMargin: 6
                                     spacing: 6
 
-                                    Text { text: "12 -"; font.family: Theme.font; font.pixelSize: 7; color: Theme.danger; width: 28; horizontalAlignment: Text.AlignRight }
+                                    Text { text: "12 -"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.danger; width: 28; horizontalAlignment: Text.AlignRight }
                                     Text {
                                         text: ideRoot.oldCode.length > 0 ? ideRoot.oldCode.split("\n")[0] : "const RATIO = 0.196"
-                                        font.family: Theme.font; font.pixelSize: 7; color: Theme.danger
+                                        font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.danger
                                     }
                                 }
                             }
@@ -348,7 +340,7 @@ Item {
                             // Línea añadida (+) con Typewriter y cursor █
                             Rectangle {
                                 width: parent.width
-                                height: 14
+                                height: 16
                                 color: "#142618"
 
                                 Rectangle { width: 2; height: parent.height; color: Theme.accent; anchors.left: parent.left }
@@ -358,16 +350,16 @@ Item {
                                     anchors.leftMargin: 6
                                     spacing: 6
 
-                                    Text { text: "12 +"; font.family: Theme.font; font.pixelSize: 7; color: Theme.accent; width: 28; horizontalAlignment: Text.AlignRight }
+                                    Text { text: "12 +"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.accent; width: 28; horizontalAlignment: Text.AlignRight }
                                     Row {
                                         spacing: 1
                                         Text {
                                             text: ideRoot.animatedTypedText
-                                            font.family: Theme.font; font.pixelSize: 7; font.bold: true; color: Theme.accent
+                                            font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; font.bold: true; color: Theme.accent
                                         }
                                         Text {
                                             text: "█"
-                                            font.family: Theme.font; font.pixelSize: 7; color: Theme.accent
+                                            font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.accent
                                             visible: blinkCursorTimer.showCursor
                                         }
                                     }
@@ -378,18 +370,18 @@ Item {
                             Row {
                                 spacing: 6
                                 width: parent.width
-                                Text { text: "14"; font.family: Theme.font; font.pixelSize: 7; color: Theme.muted; width: 28; horizontalAlignment: Text.AlignRight }
-                                Text { text: "export function calc(items) {"; font.family: Theme.font; font.pixelSize: 7; color: Theme.muted }
+                                Text { text: "14"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.muted; width: 28; horizontalAlignment: Text.AlignRight }
+                                Text { text: "export function calc(items) {"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.muted }
                             }
                         }
                     }
                 }
 
-                // ── SUB-CAJA DE TERMINAL (Bash Runner §13.2) ─────────────────
+                // Salida de terminal
                 Rectangle {
                     width: parent.width
-                    height: 48
-                    radius: 4
+                    height: 50
+                    radius: 0
                     color: "#081109"
                     border.color: Theme.separator
                     border.width: 1
@@ -408,7 +400,7 @@ Item {
                             Text {
                                 text: "$"
                                 font.family: Theme.font
-                                font.pixelSize: 8
+                                font.pixelSize: Theme.fontSizeSm
                                 font.bold: true
                                 color: Theme.muted
                             }
@@ -416,7 +408,7 @@ Item {
                             Text {
                                 text: ideRoot.bashOutput ? ideRoot.bashOutput.command : (AgentBridge.currentTarget || "./gradlew test")
                                 font.family: Theme.font
-                                font.pixelSize: 7
+                                font.pixelSize: Theme.fontSizeSm
                                 color: Theme.text
                                 elide: Text.ElideRight
                                 width: parent.width - 20
@@ -431,7 +423,7 @@ Item {
                             Text {
                                 text: ideRoot.bashOutput ? (ideRoot.bashOutput.isFailed ? "✗" : "✓") : "✓"
                                 font.family: Theme.font
-                                font.pixelSize: 8
+                                font.pixelSize: Theme.fontSizeSm
                                 font.bold: true
                                 color: ideRoot.bashOutput ? (ideRoot.bashOutput.isFailed ? Theme.danger : Theme.accent) : Theme.accent
                             }
@@ -439,7 +431,7 @@ Item {
                             Text {
                                 text: ideRoot.bashOutput ? ideRoot.bashOutput.lastLine : "RecipeTest > testRatio() PASSED (14ms)"
                                 font.family: Theme.font
-                                font.pixelSize: 7
+                                font.pixelSize: Theme.fontSizeSm
                                 color: {
                                     if (ideRoot.bashOutput) {
                                         if (ideRoot.bashOutput.isPassed) return Theme.accent

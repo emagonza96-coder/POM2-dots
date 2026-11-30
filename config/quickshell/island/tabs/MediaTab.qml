@@ -97,13 +97,22 @@ Item {
         }
     }
 
-    Column {
-        anchors.centerIn: parent
-        spacing: 8
-        width: parent.width - 24
+    Row {
+        id: mediaMainRow
+        anchors.fill: parent
+        anchors.margins: 12
+        anchors.topMargin: 8
+        anchors.bottomMargin: 8
+        spacing: 14
 
-        Row {
-            spacing: 6
+        // ── Columna 1: PISTA Y CONTROLES (270 px) ───────────────────────────
+        Column {
+            id: mediaCol1
+            width: 270
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+
+            // Header status tag
             Text {
                 text: mediaTabRoot.mediaActive ? ((mediaTabRoot.mediaStatus === "Playing" || (mediaTabRoot.activePlayer && mediaTabRoot.activePlayer.playbackState === MprisPlaybackState.Playing)) ? "[MEDIA // SPOTIFY_LIVE]" : "[MEDIA // PAUSED]") : "[MEDIA // STANDBY]"
                 font.family: Theme.font
@@ -111,112 +120,220 @@ Item {
                 font.bold: true
                 color: mediaTabRoot.mediaActive ? Theme.accent : Theme.muted
             }
-        }
 
-        // Fila superior: Carátula + Datos de la pista
-        Row {
-            width: parent.width
-            spacing: 12
+            // Fila Carátula + Metadatos
+            Row {
+                width: parent.width
+                spacing: 10
 
-            Rectangle {
-                width: 56
-                height: 56
-                radius: 0
-                color: "#081109"
-                border.color: mediaTabRoot.mediaActive ? Theme.border : Theme.separator
-                border.width: 1
-                clip: true
+                // Carátula táctica 46x46
+                Rectangle {
+                    width: 46
+                    height: 46
+                    radius: 0
+                    color: "#081109"
+                    border.color: mediaTabRoot.mediaActive ? Theme.border : Theme.separator
+                    border.width: 1
+                    clip: true
 
-                Rectangle { width: 4; height: 1; color: Theme.accent; anchors.top: parent.top; anchors.left: parent.left }
-                Rectangle { width: 1; height: 4; color: Theme.accent; anchors.top: parent.top; anchors.left: parent.left }
-                Rectangle { width: 4; height: 1; color: Theme.accent; anchors.top: parent.top; anchors.right: parent.right }
-                Rectangle { width: 1; height: 4; color: Theme.accent; anchors.top: parent.top; anchors.right: parent.right }
-                Rectangle { width: 4; height: 1; color: Theme.accent; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                Rectangle { width: 1; height: 4; color: Theme.accent; anchors.bottom: parent.bottom; anchors.left: parent.left }
-                Rectangle { width: 4; height: 1; color: Theme.accent; anchors.bottom: parent.bottom; anchors.right: parent.right }
-                Rectangle { width: 1; height: 4; color: Theme.accent; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                    // Esquinas tácticas POM-2
+                    Rectangle { width: 3; height: 1; color: Theme.accent; anchors.top: parent.top; anchors.left: parent.left }
+                    Rectangle { width: 1; height: 3; color: Theme.accent; anchors.top: parent.top; anchors.left: parent.left }
+                    Rectangle { width: 3; height: 1; color: Theme.accent; anchors.top: parent.top; anchors.right: parent.right }
+                    Rectangle { width: 1; height: 3; color: Theme.accent; anchors.top: parent.top; anchors.right: parent.right }
+                    Rectangle { width: 3; height: 1; color: Theme.accent; anchors.bottom: parent.bottom; anchors.left: parent.left }
+                    Rectangle { width: 1; height: 3; color: Theme.accent; anchors.bottom: parent.bottom; anchors.left: parent.left }
+                    Rectangle { width: 3; height: 1; color: Theme.accent; anchors.bottom: parent.bottom; anchors.right: parent.right }
+                    Rectangle { width: 1; height: 3; color: Theme.accent; anchors.bottom: parent.bottom; anchors.right: parent.right }
 
-                Image {
-                    id: albumArtImg
-                    anchors.fill: parent
-                    anchors.margins: 1
-                    source: mediaTabRoot.mediaArtUrl
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    cache: true
-                    visible: mediaTabRoot.mediaActive && mediaTabRoot.mediaArtUrl !== "" && status === Image.Ready
+                    Image {
+                        id: albumArtImg
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        source: mediaTabRoot.mediaArtUrl
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        cache: true
+                        visible: mediaTabRoot.mediaActive && mediaTabRoot.mediaArtUrl !== "" && status === Image.Ready
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰓇"
+                        font.family: Theme.font
+                        font.pixelSize: 20
+                        color: mediaTabRoot.mediaActive ? Theme.accent : Theme.muted
+                        visible: !albumArtImg.visible
+                    }
                 }
 
-                Text {
-                    anchors.centerIn: parent
-                    text: "󰓇"
-                    font.family: Theme.font
-                    font.pixelSize: 24
-                    color: mediaTabRoot.mediaActive ? Theme.accent : Theme.muted
-                    visible: !albumArtImg.visible
+                // Textos de pista y botón si standby
+                Column {
+                    width: parent.width - 56
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 3
+
+                    Text {
+                        text: mediaTabRoot.mediaTitle
+                        font.family: Theme.font
+                        font.pixelSize: Theme.fontSizeSm
+                        font.bold: true
+                        color: Theme.text
+                        elide: Text.ElideRight
+                        width: parent.width
+                    }
+
+                    Text {
+                        text: mediaTabRoot.mediaArtist + (mediaTabRoot.mediaAlbum ? " · " + mediaTabRoot.mediaAlbum : "")
+                        font.family: Theme.font
+                        font.pixelSize: 8
+                        color: Theme.muted
+                        elide: Text.ElideRight
+                        width: parent.width
+                    }
+
+                    Rectangle {
+                        visible: !mediaTabRoot.mediaActive
+                        width: 120
+                        height: 20
+                        radius: 0
+                        color: launchMouse.containsMouse ? "#112213" : "#081109"
+                        border.color: launchMouse.containsMouse ? Theme.accent : Theme.border
+                        border.width: 1
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 4
+                            Text {
+                                text: "󰓇"
+                                font.family: Theme.font
+                                font.pixelSize: 10
+                                color: Theme.accent
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                text: "ABRIR SPOTIFY"
+                                font.family: Theme.font
+                                font.pixelSize: 7
+                                font.bold: true
+                                color: launchMouse.containsMouse ? Theme.accent : Theme.text
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        MouseArea {
+                            id: launchMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                launchProc.exec(["hyprctl", "dispatch", "exec", "spotify-launcher"])
+                                mediaFastRefreshTimer.restart()
+                            }
+                        }
+                    }
                 }
             }
 
-            Column {
-                width: parent.width - 68
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
+            // Fila Botones de reproducción Prev / Play-Pause / Next
+            Row {
+                spacing: 8
 
-                Text {
-                    text: mediaTabRoot.mediaTitle
-                    font.family: Theme.font
-                    font.pixelSize: 11
-                    font.bold: true
-                    color: Theme.text
-                    elide: Text.ElideRight
-                    width: parent.width
-                }
-
-                Text {
-                    text: mediaTabRoot.mediaArtist + (mediaTabRoot.mediaAlbum ? " · " + mediaTabRoot.mediaAlbum : "")
-                    font.family: Theme.font
-                    font.pixelSize: 8
-                    color: Theme.muted
-                    elide: Text.ElideRight
-                    width: parent.width
-                }
-
+                // [ 󰒮 PREV ]
                 Rectangle {
-                    visible: !mediaTabRoot.mediaActive
-                    width: 130
+                    width: 44
                     height: 22
                     radius: 0
-                    color: launchMouse.containsMouse ? "#112213" : "#081109"
-                    border.color: launchMouse.containsMouse ? Theme.accent : Theme.border
+                    color: prevMouse.containsMouse ? "#112213" : "#081109"
+                    border.color: prevMouse.containsMouse ? Theme.accent : Theme.separator
                     border.width: 1
 
-                    Row {
+                    Text {
                         anchors.centerIn: parent
-                        spacing: 4
-                        Text {
-                            text: "󰓇"
-                            font.family: Theme.font
-                            font.pixelSize: 11
-                            color: Theme.accent
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            text: "ABRIR SPOTIFY"
-                            font.family: Theme.font
-                            font.pixelSize: 8
-                            font.bold: true
-                            color: launchMouse.containsMouse ? Theme.accent : Theme.text
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
+                        text: "󰒮"
+                        font.family: Theme.font
+                        font.pixelSize: 11
+                        color: prevMouse.containsMouse ? Theme.accent : Theme.text
                     }
 
                     MouseArea {
-                        id: launchMouse
+                        id: prevMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            launchProc.exec(["hyprctl", "dispatch", "exec", "spotify-launcher"])
+                            if (mediaTabRoot.activePlayer && mediaTabRoot.activePlayer.canGoPrevious) {
+                                mediaTabRoot.activePlayer.previous()
+                            } else {
+                                mediaCmdProc.exec(["playerctl", "--player=spotify", "previous"])
+                            }
+                            mediaFastRefreshTimer.restart()
+                        }
+                    }
+                }
+
+                // [ 󰏤 / 󰐊 PLAY/PAUSE ]
+                Rectangle {
+                    width: 56
+                    height: 22
+                    radius: 0
+                    color: playMouse.containsMouse ? "#18301b" : "#112213"
+                    border.color: playMouse.containsMouse ? Theme.accent : Theme.border
+                    border.width: 1
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: ((mediaTabRoot.mediaStatus === "Playing") || (mediaTabRoot.activePlayer && mediaTabRoot.activePlayer.playbackState === MprisPlaybackState.Playing)) ? "󰏤" : "󰐊"
+                        font.family: Theme.font
+                        font.pixelSize: 12
+                        color: Theme.accent
+                    }
+
+                    MouseArea {
+                        id: playMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (mediaTabRoot.activePlayer && mediaTabRoot.activePlayer.canTogglePlaying) {
+                                mediaTabRoot.activePlayer.togglePlaying()
+                            } else {
+                                mediaCmdProc.exec(["playerctl", "--player=spotify", "play-pause"])
+                            }
+                            mediaTabRoot.mediaStatus = (mediaTabRoot.mediaStatus === "Playing") ? "Paused" : "Playing"
+                            mediaFastRefreshTimer.restart()
+                        }
+                    }
+                }
+
+                // [ 󰒭 NEXT ]
+                Rectangle {
+                    width: 44
+                    height: 22
+                    radius: 0
+                    color: nextMouse.containsMouse ? "#112213" : "#081109"
+                    border.color: nextMouse.containsMouse ? Theme.accent : Theme.separator
+                    border.width: 1
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰒭"
+                        font.family: Theme.font
+                        font.pixelSize: 11
+                        color: nextMouse.containsMouse ? Theme.accent : Theme.text
+                    }
+
+                    MouseArea {
+                        id: nextMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (mediaTabRoot.activePlayer && mediaTabRoot.activePlayer.canGoNext) {
+                                mediaTabRoot.activePlayer.next()
+                            } else {
+                                mediaCmdProc.exec(["playerctl", "--player=spotify", "next"])
+                            }
                             mediaFastRefreshTimer.restart()
                         }
                     }
@@ -224,171 +341,90 @@ Item {
             }
         }
 
-        // Espectro CAVA
-        TacticalSpectrum {
-            id: spectrumView
-            width: parent.width
-            height: 62
-            active: mediaTabRoot.mediaActive && ((mediaTabRoot.mediaStatus === "Playing") || (mediaTabRoot.activePlayer && mediaTabRoot.activePlayer.playbackState === MprisPlaybackState.Playing))
-            values: mediaTabRoot.cavaValues
+        // Separador vertical táctico
+        Rectangle {
+            width: 1
+            height: parent.height - 4
+            color: Theme.separator
+            anchors.verticalCenter: parent.verticalCenter
         }
 
-        // Seek Bar
+        // ── Columna 2: ESPECTRO CAVA Y SEEKBAR ────────────────────────────────
         Column {
-            width: parent.width
-            spacing: 3
+            id: mediaCol2
+            width: mediaMainRow.width - mediaCol1.width - (2 * mediaMainRow.spacing) - 1
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
 
-            Item {
+            // Espectro CAVA retro táctico (56 px)
+            TacticalSpectrum {
+                id: spectrumView
                 width: parent.width
-                height: 12
-
-                Row {
-                    id: progRow
-                    anchors.centerIn: parent
-                    spacing: 2
-                    Repeater {
-                        model: 24
-                        Rectangle {
-                            width: Math.floor((progRow.parent.width - 23 * 2) / 24)
-                            height: 4
-                            radius: 0
-                            readonly property bool filled: mediaTabRoot.mediaActive && (index / 24.0 <= mediaTabRoot.mediaProgress)
-                            color: filled ? Theme.accent : "#0e1a10"
-                            border.color: filled ? Theme.border : "#132416"
-                            border.width: 1
-                        }
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: mediaTabRoot.mediaActive ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: (mouse) => {
-                        if (mediaTabRoot.mediaActive && mediaTabRoot.mediaLengthSec > 0) {
-                            let frac = Math.max(0.0, Math.min(1.0, mouse.x / width))
-                            let targetSec = (frac * mediaTabRoot.mediaLengthSec).toFixed(1)
-                            seekProc.exec(["playerctl", "--player=spotify", "position", targetSec])
-                            mediaTabRoot.mediaProgress = frac
-                            mediaFastRefreshTimer.restart()
-                        }
-                    }
-                }
+                height: 56
+                active: mediaTabRoot.mediaActive && ((mediaTabRoot.mediaStatus === "Playing") || (mediaTabRoot.activePlayer && mediaTabRoot.activePlayer.playbackState === MprisPlaybackState.Playing))
+                values: mediaTabRoot.cavaValues
             }
 
-            Item {
+            // Seek Bar segmentada táctica
+            Column {
                 width: parent.width
-                height: 10
-                visible: mediaTabRoot.mediaActive
+                spacing: 3
 
-                Text {
-                    anchors.left: parent.left
-                    text: mediaTabRoot.mediaPosStr
-                    font.family: Theme.font
-                    font.pixelSize: 8
-                    color: Theme.muted
-                }
-                Text {
-                    anchors.right: parent.right
-                    text: mediaTabRoot.mediaLengthStr
-                    font.family: Theme.font
-                    font.pixelSize: 8
-                    color: Theme.muted
-                }
-            }
-        }
+                Item {
+                    width: parent.width
+                    height: 12
 
-        // Controles de reproducción Prev / Play-Pause / Next
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 12
-
-            Rectangle {
-                width: 36; height: 24; radius: 0
-                color: prevMouse.containsMouse ? "#112213" : "#081109"
-                border.color: prevMouse.containsMouse ? Theme.accent : Theme.separator
-                border.width: 1
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "󰒮"
-                    font.family: Theme.font
-                    font.pixelSize: 12
-                    color: prevMouse.containsMouse ? Theme.accent : Theme.text
-                }
-
-                MouseArea {
-                    id: prevMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (mediaTabRoot.activePlayer && mediaTabRoot.activePlayer.canGoPrevious) {
-                            mediaTabRoot.activePlayer.previous()
-                        } else {
-                            mediaCmdProc.exec(["playerctl", "--player=spotify", "previous"])
+                    Row {
+                        id: progRow
+                        anchors.centerIn: parent
+                        spacing: 2
+                        Repeater {
+                            model: 24
+                            Rectangle {
+                                width: Math.floor((progRow.parent.width - 23 * 2) / 24)
+                                height: 4
+                                radius: 0
+                                readonly property bool filled: mediaTabRoot.mediaActive && (index / 24.0 <= mediaTabRoot.mediaProgress)
+                                color: filled ? Theme.accent : "#0e1a10"
+                                border.color: filled ? Theme.border : "#132416"
+                                border.width: 1
+                            }
                         }
-                        mediaFastRefreshTimer.restart()
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: mediaTabRoot.mediaActive ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: (mouse) => {
+                            if (mediaTabRoot.mediaActive && mediaTabRoot.mediaLengthSec > 0) {
+                                let frac = Math.max(0.0, Math.min(1.0, mouse.x / width))
+                                let targetSec = (frac * mediaTabRoot.mediaLengthSec).toFixed(1)
+                                seekProc.exec(["playerctl", "--player=spotify", "position", targetSec])
+                                mediaTabRoot.mediaProgress = frac
+                                mediaFastRefreshTimer.restart()
+                            }
+                        }
                     }
                 }
-            }
 
-            Rectangle {
-                width: 52; height: 24; radius: 0
-                color: playMouse.containsMouse ? "#18301b" : "#112213"
-                border.color: playMouse.containsMouse ? Theme.accent : Theme.border
-                border.width: 1
+                Item {
+                    width: parent.width
+                    height: 10
+                    visible: mediaTabRoot.mediaActive
 
-                Text {
-                    anchors.centerIn: parent
-                    text: ((mediaTabRoot.mediaStatus === "Playing") || (mediaTabRoot.activePlayer && mediaTabRoot.activePlayer.playbackState === MprisPlaybackState.Playing)) ? "󰏤" : "󰐊"
-                    font.family: Theme.font
-                    font.pixelSize: 13
-                    color: Theme.accent
-                }
-
-                MouseArea {
-                    id: playMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (mediaTabRoot.activePlayer && mediaTabRoot.activePlayer.canTogglePlaying) {
-                            mediaTabRoot.activePlayer.togglePlaying()
-                        } else {
-                            mediaCmdProc.exec(["playerctl", "--player=spotify", "play-pause"])
-                        }
-                        mediaTabRoot.mediaStatus = (mediaTabRoot.mediaStatus === "Playing") ? "Paused" : "Playing"
-                        mediaFastRefreshTimer.restart()
+                    Text {
+                        anchors.left: parent.left
+                        text: mediaTabRoot.mediaPosStr
+                        font.family: Theme.font
+                        font.pixelSize: 8
+                        color: Theme.muted
                     }
-                }
-            }
-
-            Rectangle {
-                width: 36; height: 24; radius: 0
-                color: nextMouse.containsMouse ? "#112213" : "#081109"
-                border.color: nextMouse.containsMouse ? Theme.accent : Theme.separator
-                border.width: 1
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "󰒭"
-                    font.family: Theme.font
-                    font.pixelSize: 12
-                    color: nextMouse.containsMouse ? Theme.accent : Theme.text
-                }
-
-                MouseArea {
-                    id: nextMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (mediaTabRoot.activePlayer && mediaTabRoot.activePlayer.canGoNext) {
-                            mediaTabRoot.activePlayer.next()
-                        } else {
-                            mediaCmdProc.exec(["playerctl", "--player=spotify", "next"])
-                        }
-                        mediaFastRefreshTimer.restart()
+                    Text {
+                        anchors.right: parent.right
+                        text: mediaTabRoot.mediaLengthStr
+                        font.family: Theme.font
+                        font.pixelSize: 8
+                        color: Theme.muted
                     }
                 }
             }

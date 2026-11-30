@@ -3,7 +3,7 @@
 > El agente actualiza este archivo al cerrar cada tarea (ver "Protocolo de cierre" en SKILL.md).
 > Regla: solo se marca "Hecho" lo que el usuario confirmó que funciona.
 
-Última actualización: 2026-11-04
+Última actualización: 2026-11-30
 
 ## Hecho
 - Barra Quickshell base: Clock, Weather, Workspace, Battery, Volume, Network, Notifications.
@@ -27,6 +27,43 @@
   - Verificada la recepción bidireccional: el usuario seleccionó "Simulación de Permiso Bash" y presionó Enter en el notch; el proceso recibió la respuesta `{"decision":"allow", "updated_input":["Simulación de Permiso Bash"], ...}` y cerró la tarjeta limpiamente en la Isla. Confirmado en vivo.
 
 ## En curso / sin confirmar
+- 2026-11-30: Optimización de RAM y recursos del escritorio POM-2 (Fase 1 parcial + Fase 2):
+  - `island/Island.qml`: Reemplazadas las 9 tarjetas modales (`NotifPopup`, `PermissionCard`, `DiffPreviewCard`, `QuestionCard`, `DropCard`, `ChatCard`, `CodeTickerCard`, `IdeInspectorCard`, `SummaryCard`) y las 7 pestañas del HUD (`HudDashTab`, `HudCodeTab`, `HudPerfTab`, `HudPwrTab`, `MediaTab`, `NotifsTab`, `ChatCard`) por dos `Loader` bajo demanda (`stateCardLoader` y `hudTabLoader`). Añadido `import Quickshell.Services.Notifications` corrigiendo `ReferenceError: NotificationUrgency is not defined`. Reducción medida de Quickshell de `236.6 MB PSS` a `175.4 MB PSS` en frío (`192.4 MB` tras abrir/cerrar HUD).
+  - Hyprland (`~/.config/hypr/hyprland.conf` y `~/.config/hypr/hyprland.lua`): Eliminado el lanzamiento huérfano de `hyprbars-auto.sh` y terminado el proceso activo; `hyprctl reload` OK.
+  - Pendiente de ejecución manual con `sudo`: deshabilitar `ollama.service`, `proton.VPN.service` y `avahi-daemon.service`, y limitar `systemd-journald`.
+  - SIN CONFIRMAR por el usuario.
+- 2026-11-05: Fusión Orgánica del Notch Táctico Biselado POM-2 a y=0 y Saneamiento Antislop-UI:
+  - Nueva arquitectura aprobada: la ventana del notch (`Island.qml`) vive anclada al tope de la pantalla (`margins.top: 0`, `WlrLayershell.layer: WlrLayer.Overlay`, `exclusionMode: ExclusionMode.Ignore`). En el centro de la barra cubre físicamente los 26px sin empujar ventanas ni requerir alas barBorderLeft/Right complejas.
+  - Forma geométrica POM-2 biselada (sin curvas): polígono de 6 puntos implementado con `QtQuick.Shapes` (`Shape` + `ShapePath`), lados rectos y esquinas inferiores biseladas a 45° (chaflán de 10 px). Sin borde superior contra el techo, contorno táctico de 1 px en laterales, chaflanes y base (`States.borderFor`). Relleno `Theme.surfaceSubtle` (`#0a140b`).
+  - Cabecera integrada permanente (26 px a y=0..26): `IslandBar.qml` alojada en el tope del notch con Ojo (18x18), verbo y objetivo (`Leyendo: ...`, `Editando: ...`, `Ejecutando: ...`) a la izquierda, y píldora auxiliar (Spotify track en reproducción o contador de notificaciones) más micro-matriz 2x2 a la derecha.
+  - El borde inferior de 1 px de la barra (`Shell.qml`) llega hasta los lados del notch y se interrumpe limpiamente bajo él.
+  - Dimensiones ajustadas al contenido (`States.qml`):
+    - `COMPACT`: 340 × 26 px (reposo en la barra).
+    - `NOTIF_POPUP`: 340 × 104 px.
+    - `EXPANDED_PERMISSION`: 380 × 138 px.
+    - `EXPANDED_DIFF_PREVIEW`: 520 × 256 px.
+    - `EXPANDED_QUESTION`: 500 × adaptativo (220 a 340 px).
+    - `EXPANDED_SPLIT` / `ACTIVITY`: 500 × 140 px.
+    - `SUMMARY_STOP`: 420 × 120 px.
+    - `DASHBOARD`: 480 × 326 px.
+  - Animación e interpolación: ancho y alto interpolan a 300 ms con `Easing.OutCubic`; revelación de contenido interno con fade-in cuando el alto supera los 40 px. Al pulsar `Escape` se retrae fluidamente a 340 × 26 px.
+  - Purgado físico de basura y código muerto: eliminadas 2,006 líneas de `modules/popups/Dashboard.qml`, `modules/bar/DashboardIsland.qml`, `modules/bar/Notifications.qml`, directorio vacío `modules/popups/tabs/`, clones duplicados de sliders en `modules/popups/` y archivo de debug `scripts/hook.log` (386 KB). Respaldo confirmado en `~/POM2-dots` (commit `de4701f`).
+  - Higiene Antislop-UI: erradicados emojis y glifos (`📄`, `✎`, `⚡`, `✕`), eliminados datos inventados (`src/main.rs`, `"Streaming a 60fps..."`), normalizado `radius: 0` táctico en tarjetas interiores, creado `components/TacticalCard.qml`, tipografías mínimas elevadas a >= 9px (`fontSizeSm: 9`), y timer de 60 FPS de `Companion.qml` blindado para pausar cuando el notch está en reposo.
+  - SIN CONFIRMAR por el usuario.
+
+- 2026-11-05: Corrección Definitiva del Ciclo de Vida de Cuestionarios (`ask_question`) y Prevención de Bloqueos:
+  - Causa del bloqueo ("se queda bugueado"): Al responder una pregunta en el IDE de Antigravity, `pom2-agy-hook PostToolUse` no limpiaba `tool` ni `questions` en `/tmp/pom2-agent.json`. Cada 1000 ms, `syncAgentJsonProc` en `AgentBridge.qml` detectaba `tool: "AskUserQuestion"` y reinsertaba la tarjeta en `pendingRequests`, dejándola atascada en pantalla indefinidamente.
+  - Solución en `pom2-agy-hook`: En `PostToolUse`, si la herramienta finalizada es `ask_question`/`AskUserQuestion` o el estado activo era cuestionario/permiso, se reinician de inmediato `tool: "idle"`, `questions: []`, `state: "idle"` y `active: false` en `/tmp/pom2-agent.json` y se emite `PostToolUse` con `tool_name: "AskUserQuestion"` al socket para limpiar `pendingRequests`.
+  - Causa de no enviar la acción desde la Isla: El hook emitía `blocking=False` cerrando el socket inmediatamente, por lo que `respond()` en `AgentBridge.qml` escribía a un socket ya muerto. Corregido: `notify_pom2_sock` mantiene el socket abierto de forma bloqueante (`blocking=True`) esperando la respuesta de la Isla o el IDE.
+  - Corrección de llamadas de proceso en `AgentBridge.qml`: Reemplazado `actionProc.exec` (método que fallaba silenciosamente) por invocaciones secuenciales limpias con `actionProc.command = [...]` y `actionProc.running = true`. En `answerQuestion()`, se limpia el JSON, se copia la respuesta elegida al portapapeles mediante `wl-copy` y se enfoca la ventana del IDE vía `hyprctl dispatch focuswindow class:^(antigravity)$`.
+  - Ajuste tipográfico y eliminación de cortes de texto:
+    - En `QuestionCard.qml`, eliminados `maximumLineCount: 3` y `elide: Text.ElideRight` en la pregunta, aplicando `wrapMode: Text.Wrap` integral sin truncamientos.
+    - Las opciones y descripciones ahora envuelven su texto completamente (`wrapMode: Text.Wrap`) y expanden dinámicamente el alto de cada ítem (`Math.max(26, optRow.implicitHeight + 8)`).
+    - Soporte multi-pregunta con progresión paso a paso ("Next (⏎)" hasta la última pregunta que finaliza con "Submit (⏎)").
+    - En `States.qml`, el ancho de `EXPANDED_QUESTION` se amplía a 500 px y el alto es adaptativo según la cantidad de opciones y longitud de la pregunta (hasta 340 px).
+  - Verificación mediante pruebas automatizadas: superadas pruebas sintácticas (`qmllint` con 0 errores y 0 advertencias), compilación Python (`python3 -m py_compile`) y suite end-to-end `scripts/test-qa-e2e.py` con 100% de aserciones aprobadas.
+  - SIN CONFIRMAR por el usuario.
+
 - 2026-11-05: Corrección de Inconsistencias de Telemetría y Despliegue de Cuestionarios:
   - Causa del parpadeo a "Pensando": `PreInvocation` se disparaba milisegundos después de `PostToolUse` de `read_file` y `edit_file`, sobreescribiendo inmediatamente `currentTool` con `"Inference"` y `currentTarget` con `"Pensando..."`. Corregido en `pom2-agy-hook` y `AgentBridge.qml` para preservar la herramienta real en curso (`edit_file`, `read_file`, `write_file`, `run_command`) y no pisarla con inferencia genérica.
   - Formato legible de rutas: en `IslandBar.qml` y `ActivitySplit.qml`, las rutas de archivo se truncan al nombre base (`displayTarget = target.split("/").pop()`) mostrando limpiamente `Editando: Island.qml`, `Leyendo: Island.qml`, `Creando: States.qml`, etc.
@@ -276,4 +313,77 @@
 - 2026-11-05: Limpieza de comentarios bajo la regla `/antislop-code` (eliminación de divisores decorativos y narraciones redundantes de IA). Verificación completa con `qmllint` (0 errores).
 - 2026-11-05: Alineación y corrección de 8 fallas lógicas contra `POM2_Isla_Spec_v2.md` de mayor a menor peso: protección de seguridad `Always` y guarda de 800 ms en `PermissionCard`, remoción de tarjetas huérfanas en desconexión en `AgentBridge`, soporte multiSelect/is_multi_select y radios en `QuestionCard`, pausa de polling en reposo para `agentJsonSyncTimer`, elevación de prioridad para notificaciones críticas en `Fsm.qml`, y creación del singleton `States.qml` registrado en `qmldir`.
 - 2026-11-05: Corrección de inconsistencias en telemetría de lectura/edición (evitado que `PreInvocation` sobrescriba herramientas activas con "pensando" en menos de 50ms; nombres base limpios en Waybar) y persistencia blindada de cuestionarios interactivos `AskUserQuestion` en Island y JSON.
+- 2026-11-05: Fusión Total de Notch Biselado POM-2 a y=0 (Shape 6 puntos, chaflán 45°, cabecera 26px integrada, 340x26 en reposo), purgado físico de 2,300+ líneas de código muerto, respaldo en ~/POM2-dots e higiene antislop-ui.
+- 2026-11-09: Ajuste dimensional y espacial en Island (antislop-ui / antislop-code):
+  - Retiro definitivo del widget `NotifIndicator` del ala derecha en `shell.qml` y eliminación del módulo huérfano `custom/notification` en `/home/emn/.config/waybar/config.jsonc`.
+  - Corrección de raíz en preguntas y permisos de Antigravity:
+    - Resuelto crash crítico en Quickshell (`Cannot assign to non-existent property "borderColor"` en `SegBar` de `ActivitySplit.qml`) que impedía la carga del componente `Island` en `Shell.qml`.
+    - Habilitada la sincronización de `waiting_permission` en `AgentBridge.qml` vía `/tmp/pom2-agent.json`, permitiendo que `PermissionCard.qml` se active aun sin socket activo.
+    - Soporte explícito para el evento `PermissionRequest` en `scripts/pom2-agy-hook` para cualquier herramienta (`edit_file`, `write_file`, etc.).
+    - Intercepción en `services/Notifs.qml` para evitar que preguntas/permisos se degraden a alertas genéricas con solo `[ DESCARTAR ]`.
+  - Rediseño Panorámico Horizontal (`States.qml`, `NotifPopup.qml`, `ActivitySplit.qml`, `SummaryCard.qml`):
+    - Aprovechamiento del espacio libre en la barra superior (pantalla 1920x1080) expandiendo a lo largo (520–620 px) y reduciendo la caída vertical a solo 32–60 px bajo la barra (alturas totales de 58–86 px).
+    - `NotifPopup.qml` (540x58 px): fila inline fluida con icono lateral, badge de app, summary/body y botón `[ DESCARTAR ]` a la derecha.
+    - `ActivitySplit.qml` (620x86 px): purga total de widgets innecesarios de Spotify y Kitty terminal; reemplazados por HUD panorámico táctico con telemetría en vivo y control activo del turno del agente (`[ VER DIFFS ]`, `[ INSPECTOR ]` y `[ DETENER ]`).
+    - `SummaryCard.qml` (540x64 px): franja horizontal con botones `[ TERMINAL ]` y `[ OK ]` alineados inline.
+    - `QuestionCard.qml` (520 px): adaptado a la anchura panorámica con opciones radio 1-4, Enter y T (Reply in IDE).
+  - Auditoría exhaustiva de la carpeta `island/` contra la especificación `POM2_Isla_Spec_v2.md` e higiene `antislop-code`:
+    - Incorporación de `EXPANDED_PERMISSION` a `WlrLayershell.keyboardFocus` en `Island.qml`, desbloqueando los atajos de teclado (`Return`, `Esc`, `Ctrl+Return`, `T`, `Space`) que estaban inoperantes.
+    - Llamada a `forceActiveFocus()` al tornarse visibles `PermissionCard.qml`, `QuestionCard.qml` y `DiffPreviewCard.qml`.
+    - Eliminación de la restricción `&& AgentBridge.isAgentWorking` en `Fsm.qml` para `EXPANDED_IDE_VIEW`, permitiendo abrir el inspector en cualquier momento desde `ActivitySplit`.
+    - Soporte en `DiffPreviewCard.qml` y `Fsm.qml` para visualizar diffs de sesión con botón de cierre cuando no hay un permiso pendiente.
+    - Purgado de comentarios separadores decorativos (`// ===...===` y `// ──...──`) en `ActivitySplit.qml` e `IdeInspectorCard.qml`.
+    - Diagnóstico de componentes inoperantes: `CodeTickerCard.qml` (huérfano al no ser retornado por `Fsm`), `ChatCard.qml` (sin disparador de apertura) y `DropCard.qml` (input sin acción enlazada).
+  - Validación global con `qmllint` (0 errores) y paso completo de la suite `scripts/test-qa-e2e.py`.
+- 2026-11-09: Unificación HUD Panorámico, Estandarización de Pestañas Tácticas y Ajuste de Márgenes:
+  - Estándar de Pestañas POM-2: Reemplazados los botones con glifos/iconos Nerd Font en `IslandBar.qml` por la nomenclatura táctica estandarizada `01 // DASH`, `02 // CODE`, `03 // PERF`, `04 // MEDIA`, `05 // NOTIF`, `06 // PWR` en JetBrainsMono con subrayado reactivo en `Theme.accent`.
+  - Rediseño Panorámico a 2 Columnas de `MediaTab.qml`: Reestructurado desde una columna vertical desbordada (208 px) a un módulo de dos columnas con márgenes laterales y verticales equilibrados (12 px):
+    - Col 1 (270 px): Carátula 46×46 con esquinas tácticas POM-2, metadatos elididos, tag de estado y controles de transporte inline (`[ 󰒮 ]`, `[ 󰐊/󰏤 ]`, `[ 󰒭 ]`).
+    - Col 2 (restante): Espectro CAVA retro `TacticalSpectrum` (56 px) y Seek Bar segmentada de 24 bloques interactivos con tiempos de pista.
+  - Corrección de Márgenes y Viewport en `NotifsTab.qml`: Sustituido `Column` sin márgenes pegado a los bordes por contenedor anclado con márgenes tácticos (12 px laterales, 6 px arriba, 8 px abajo), cabecera delimitada (22 px), separador horizontal y lista `Flickable` acotada con estado vacío que no genera scroll fantasma.
+  - Resolución del recorte de bordes en Hyprland/Wayland: Elevado `implicitWidth` a 960 px en `island/Island.qml`, eliminando el truncamiento que sufrían los extremos del notch cuando la anchura superaba los 600 px.
+  - Dimensiones ergonómicas en `States.qml`: `dash` (720x164 px), `code` (760x190 px), `perf` (700x120 px), `media` (680x154 px), `notifs` (680x160 px), `pwr` (620x100 px), garantizando amplio espacio útil para todos los controles.
+  - Validación: `qmllint` limpio con 0 errores y 0 advertencias; `test-qa-e2e.py` con 100% de aserciones aprobadas. SIN CONFIRMAR por el usuario.
+- 2026-11-09: Corrección de Bugs en Cuestionarios y Tarjeta de Permisos de la Isla:
+  - Altura y visibilidad en `EXPANDED_QUESTION` (`States.qml`): Eliminado el límite rígido de 180 px (`Math.min(180, ...)` que cortaba las opciones 3/4 y el botón `Submit`). Actualizada la fórmula a `Math.min(320, Math.max(180, baseH + opts * 32))` y anchura a 580 px, garantizando la visibilidad completa de todas las opciones y botones de acción.
+  - Activación de Permisos Unsandboxed (`pom2-agy-hook`): Corregida la omisión de `bypass` en `PreToolUse`. Comandos ejecutados con `BypassSandbox: true` ahora activan `waiting_permission` de forma bloqueante hacia la Isla, abriendo la tarjeta `PermissionCard.qml` (`[ ALLOW ]`, `[ DENY ]`, `[ ALWAYS ]`) en lugar de quedar enmascarados como `Ejecutando: ...`.
+  - Eliminación de Reaparición y Bucle de Preguntas (`AgentBridge.qml`):
+    - `syncAgentJsonProc` ahora exige estrictamente `d.active && d.state === "waiting_input"` para cargar preguntas desde el JSON, impidiendo que preguntas respondidas o terminadas se reinserten cada 1000 ms.
+    - En `terminal()`, se integró la eliminación inmediata de la petición con `removePendingRequest` y la limpieza síncrona de `/tmp/pom2-agent.json`, evitando que al pulsar `Reply in IDE (T)` la pregunta vuelva a aparecer.
+    - En `answerQuestion()`, asegurada la limpieza síncrona de `questions: []` y el foco a la ventana activa de Antigravity.
+  - Validación completa con `test-island-functional.py` (10/10 aprobadas) y `test-qa-e2e.py`.
+- 2026-11-09: Corrección Integral de Reactividad, Desacople de Layouts y Handshake de Permisos en la Isla POM-2:
+  - Reactividad de `stateName` en `Island.qml`: Sustituida la llamada opaca a `Fsm.getActiveState(dashboardVisible)` por una propiedad enlazada directamente a todas las dependencias reactivas (`AgentBridge.currentQuestion`, `AgentBridge.currentRequest`, `Notifs.activePopup`, `Fsm.isHovered`, etc.). El cambio a `EXPANDED_QUESTION` (240–360 px) y `EXPANDED_PERMISSION` (185–230 px) ahora ocurre instantáneamente.
+  - Desacople y Márgenes de Seguridad en Chamfers (`QuestionCard.qml` y `PermissionCard.qml`):
+    - Botoneras fijadas rígidamente a `parent.bottom` con `anchors.bottomMargin: 4` y `anchors.rightMargin: 12`, evitando que `[ Submit ]` y `[ Allow ]` colisionen con los chaflanes a 45° del notch.
+    - Contenedores de opciones y comandos anclados de forma acotada entre la cabecera y la botonera inferior, eliminando desbordamientos y recortes de botones por `clip: true`.
+  - Eliminación de Bloqueo Permanente en Solicitudes Repetidas (`AgentBridge.qml`): Generación de identificadores únicos para `permId` y `qId` (`call_count` + `last_updated`), permitiendo volver a solicitar aprobación para comandos idénticos (ej. `uname -r`), y vaciado de `handledRequestIds = []` al transicionar a `idle`.
+  - Enrutamiento Dinámico de Socket en `pom2-sendkey.py`: Detección en vivo de la instancia activa de Hyprland en `/run/user/<uid>/hypr` por mtime antes de invocar `hyprctl dispatch focuswindow`, eliminando el fallo `Couldn't connect`.
+  - Flujo No Bloqueante en `pom2-agy-hook`: Retorno inmediato de `force_ask` en <5ms para comandos con elevación o destructivos, coordinando la presentación simultánea del diálogo en el IDE y la tarjeta interactiva de la Isla.
+  - Validación: Suite integral `test-island-functional.py` ejecutada con 11/11 pruebas aprobadas (0 errores). Pruebas interactivas en vivo completadas con éxito (cuestionario respondido y permiso ejecutado sin saltos).
+- 2026-11-11: Diferenciación de Hooks CLI vs IDE y Resolución del Handshake de Permisos/Cuestionarios:
+  - Causa raíz identificada:
+    1. En el IDE de Antigravity (Electron/VSCode), los cuestionarios interactivos (`ask_question`) se renderizan dentro de un iframe/webview en el panel de chat. La inyección de teclas sintéticas en bruto del teclado (`KEY_1`, `KEY_ENTER` vía `/dev/uinput`) al enfocar la ventana principal `antigravity-ide` no impactaba el webview y se inyectaba en el editor Monaco o se perdía.
+    2. Las solicitudes de confirmación (`PermissionRequest`) en `pom2-agy-hook` enviaban `blocking=False` y desconectaban el socket UNIX de inmediato. Quickshell interpretaba la desconexión como cancelación de la solicitud y retiraba la tarjeta de la Isla en <1ms, volviendo a estado compacto ("en allow no manda el pop").
+    3. Al transicionar a `idle`, `AgentBridge.qml` borraba la lista `handledRequestIds = []`, haciendo que los cuestionarios o solicitudes pendientes o derivadas a terminal resucitaran en bucle cada 1000ms.
+  - Solución técnica implementada:
+    1. **Detección precisa de superficie (CLI vs IDE)** en `pom2-agy-hook` evaluando `transcriptPath` (`antigravity-cli` vs `antigravity-ide`) y variables de entorno del host (`ANTIGRAVITY_VSCODE_HOST`, `VSCODE_PID`). Notificación del campo `"surface"` a Quickshell.
+    2. **Handshake síncrono y bloqueante de permisos en la Isla**: `pom2-agy-hook` utiliza ahora `blocking=True` con timeout de 25s para `PermissionRequest` (comandos destructivos, bypass sandbox y rutas fuera de workspace). La Isla despliega `PermissionCard.qml`; si el usuario pulsa `[ Allow ]`, la Isla responde directamente al hook con `decision: "allow"`, ejecutando la herramienta de inmediato sin desplegar diálogos bloqueantes en el IDE. Si pulsa `[ IDE (T) ]`, el hook retorna `force_ask` y transfiere el control al IDE.
+    3. **Diferenciación de `QuestionCard.qml`**: Cuando `surface === "ide"`, la Isla actúa como HUD complementario que muestra la pregunta y opciones, advierte que el cuestionario interactivo está activo en el chat del IDE y ofrece el botón `[ 󰆍 Abrir Chat IDE (⏎) ]` (que enfoca el IDE y marca la solicitud como manejada) y `[ Descartar (Esc) ]`. Cuando `surface === "cli"`, mantiene los radio-botones interactivos y el envío numérico para el terminal.
+    4. **Persistencia de `handledRequestIds`**: Eliminado el vaciado prematuro en `syncAgentJsonCollector`, evitando resurrección de tarjetas ya resueltas.
+    5. **Protección de socket en `AgentBridge.qml`**: `onConnectionStateChanged` preserva solicitudes activas de permisos y preguntas durante la interacción del usuario.
+  - Validación: Suite `test-island-functional.py` actualizada con 13/13 pruebas aprobadas (0 errores de compilación `qmllint`, 0 advertencias, higiene antislop 100%).
+- 2026-11-12: Corrección de Interacciones de Permiso y Cuestionarios (CLI vs Antigravity IDE):
+  - Diferencias identificadas respecto a Claude Code: Claude usa `PermissionRequest` con `updatedInput` enriquecido para responder desde el hook; Antigravity solo implementa `PreToolUse` con decisiones planas (`allow`, `deny`, `ask`, `force_ask`) y `ask_question` es una herramienta interactiva del cliente.
+  - Corrección de Timeout Global: Elevado `timeout: 120` en `~/.gemini/config/hooks.json` (estaba en 2s, causando que Antigravity matara el hook antes de que el usuario pudiera decidir en la Isla).
+  - Eliminación de Inyección de Teclas Fantasma (`services/AgentBridge.qml`): Removida la llamada a `pom2-sendkey.py` en `allow()`, `always()` y `deny()`. El hook ya entrega la decisión limpia vía socket al agente, evitando que se escribieran '1', '2' o 'Esc' en el código fuente.
+  - Enrutamiento de Foco y Teclas (`scripts/pom2-sendkey.py`): Soporte de `--surface cli|ide`. En modo CLI enfoca Kitty o el PID del terminal; en modo IDE enfoca Antigravity sin enviar pulsaciones destructivas.
+  - Resolución de Crash por Imports en Quickshell (`services/AgentBridge.qml`): Añadidos `import ".."` e `import "."`, eliminando el error en ejecución `ReferenceError: Fsm is not defined`.
+  - Estabilización de Ciclo de Vida y Detección de Superficie (`scripts/pom2-agy-hook`): Corregido `get_surface` para clasificar correctamente CLI cuando no existen variables de VSCode/IDE, y estabilizado `question_id` para evitar recreación de solicitudes.
+  - Unificación de Selección de Opciones (`island/QuestionCard.qml`): Teclas 1 a 4 habilitadas para previsualizar y marcar opciones en ambas superficies; envío de opción al terminal Kitty en CLI, y copia al portapapeles con foco limpio en Antigravity IDE.
+  - Validación de sintaxis: `qmllint` con 0 errores y compilación Python limpia. SIN CONFIRMAR por el usuario.
+- 2026-11-30: Optimización de RAM en `island/Island.qml` mediante `Loader` bajo demanda (reducción a `175.4 MB PSS` en frío, corregido `NotificationUrgency` import), limpieza de `hyprbars-auto.sh` en `hyprland.conf` y `hyprland.lua`, y reescritura de autoría git en `~/POM2-dots` a `emangonza`. SIN CONFIRMAR por el usuario.
+
+
+
 

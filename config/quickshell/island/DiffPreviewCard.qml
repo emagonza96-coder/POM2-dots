@@ -7,8 +7,12 @@ Item {
     anchors.fill: parent
 
     readonly property var req: AgentBridge.currentRequest
-    readonly property string diffRaw: (req && req.syntheticDiff) ? req.syntheticDiff : ""
+    readonly property string diffRaw: (req && req.syntheticDiff) ? req.syntheticDiff : ((AgentBridge.lastEvent && AgentBridge.lastEvent.payload && AgentBridge.lastEvent.payload.diff) ? AgentBridge.lastEvent.payload.diff : "")
     readonly property var diffLines: diffRaw ? diffRaw.split("\n") : []
+
+    onVisibleChanged: {
+        if (visible) diffPreviewRoot.forceActiveFocus()
+    }
 
     focus: true
     Keys.onEscapePressed: Fsm.showDiffPreview = false
@@ -80,9 +84,9 @@ Item {
                 }
 
                 Rectangle {
-                    width: 48
+                    width: 54
                     height: 18
-                    radius: 3
+                    radius: 0
                     color: closeDiffM.containsMouse ? "#112213" : "#081109"
                     border.color: Theme.separator
                     border.width: 1
@@ -91,7 +95,7 @@ Item {
                         anchors.centerIn: parent
                         text: "▲ HIDE"
                         font.family: Theme.font
-                        font.pixelSize: 7
+                        font.pixelSize: Theme.fontSizeSm
                         font.bold: true
                         color: Theme.accent
                     }
@@ -111,7 +115,7 @@ Item {
         Rectangle {
             width: parent.width
             height: parent.height - 56
-            radius: 6
+            radius: 0
             color: "#0a140b"
             border.color: Theme.separator
             border.width: 1
@@ -138,8 +142,8 @@ Item {
                             required property var modelData
                             required property int index
                             width: codeCol.width
-                            height: 16
-                            radius: 1
+                            height: 18
+                            radius: 0
 
                             readonly property bool isAdd: modelData.startsWith("+") && !modelData.startsWith("+++")
                             readonly property bool isDel: modelData.startsWith("-") && !modelData.startsWith("---")
@@ -167,7 +171,7 @@ Item {
                                     horizontalAlignment: Text.AlignRight
                                     text: String(index + 1)
                                     font.family: Theme.font
-                                    font.pixelSize: 8
+                                    font.pixelSize: Theme.fontSizeSm
                                     color: Theme.muted
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
@@ -175,7 +179,7 @@ Item {
                                 Text {
                                     text: modelData
                                     font.family: Theme.font
-                                    font.pixelSize: 8
+                                    font.pixelSize: Theme.fontSizeSm
                                     font.bold: isAdd || isDel || isHunk
                                     color: isAdd ? Theme.accent : (isDel ? Theme.danger : (isHunk ? Theme.amber : Theme.text))
                                     anchors.verticalCenter: parent.verticalCenter
@@ -194,18 +198,39 @@ Item {
             width: parent.width
             height: 24
             spacing: 8
-            anchors.right: parent.right
+            layoutDirection: Qt.RightToLeft
+
+            // Botón Cerrar (modo inspección sin permiso pendiente)
+            Rectangle {
+                visible: !diffPreviewRoot.req
+                width: 96
+                height: parent.height
+                radius: 0
+                color: dCloseM.containsMouse ? Theme.surfaceSubtle : Theme.surface
+                border.color: Theme.accent
+                border.width: 1
+
+                Text { anchors.centerIn: parent; text: "Cerrar (Esc)"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.accent }
+                MouseArea {
+                    id: dCloseM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Fsm.showDiffPreview = false
+                }
+            }
 
             // Deny
             Rectangle {
+                visible: !!diffPreviewRoot.req
                 width: 76
                 height: parent.height
-                radius: 4
+                radius: 0
                 color: dDenyM.containsMouse ? "#1c1111" : Theme.surface
                 border.color: dDenyM.containsMouse ? Theme.danger : Theme.separator
                 border.width: 1
 
-                Text { anchors.centerIn: parent; text: "Deny (Esc)"; font.family: Theme.font; font.pixelSize: 8; color: Theme.danger }
+                Text { anchors.centerIn: parent; text: "Deny (Esc)"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.danger }
                 MouseArea {
                     id: dDenyM
                     anchors.fill: parent
@@ -220,14 +245,15 @@ Item {
 
             // Terminal
             Rectangle {
+                visible: !!diffPreviewRoot.req
                 width: 86
                 height: parent.height
-                radius: 4
+                radius: 0
                 color: dTermM.containsMouse ? "#1c1f13" : Theme.surface
                 border.color: Theme.separator
                 border.width: 1
 
-                Text { anchors.centerIn: parent; text: "Terminal (T)"; font.family: Theme.font; font.pixelSize: 8; color: Theme.amber }
+                Text { anchors.centerIn: parent; text: "Terminal (T)"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.amber }
                 MouseArea {
                     id: dTermM
                     anchors.fill: parent
@@ -242,14 +268,15 @@ Item {
 
             // Allow
             Rectangle {
+                visible: !!diffPreviewRoot.req
                 width: 86
                 height: parent.height
-                radius: 4
+                radius: 0
                 color: dAllowM.containsMouse ? Theme.accent : Theme.border
                 border.color: Theme.accent
                 border.width: 1
 
-                Text { anchors.centerIn: parent; text: "Allow (⏎)"; font.family: Theme.font; font.pixelSize: 8; font.bold: true; color: Theme.bg }
+                Text { anchors.centerIn: parent; text: "Allow (⏎)"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; font.bold: true; color: Theme.bg }
                 MouseArea {
                     id: dAllowM
                     anchors.fill: parent
@@ -264,14 +291,15 @@ Item {
 
             // Always
             Rectangle {
+                visible: !!diffPreviewRoot.req
                 width: 80
                 height: parent.height
-                radius: 4
+                radius: 0
                 color: dAlwaysM.containsMouse ? "#142416" : Theme.surface
                 border.color: Theme.separator
                 border.width: 1
 
-                Text { anchors.centerIn: parent; text: "Always"; font.family: Theme.font; font.pixelSize: 8; color: Theme.text }
+                Text { anchors.centerIn: parent; text: "Always"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.text }
                 MouseArea {
                     id: dAlwaysM
                     anchors.fill: parent

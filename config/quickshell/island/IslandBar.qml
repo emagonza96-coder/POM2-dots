@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Mpris
 import ".."
 import "."
@@ -12,6 +13,15 @@ Item {
 
     signal clicked()
     property bool dashboardOpen: hangingIsland.dashboardVisible
+    property string activeTab: "dash"
+    signal tabSelected(string tabKey)
+
+    readonly property bool isOpen: (hangingIsland.stateName === "EXPANDED_HUD" || hangingIsland.stateName === "DASHBOARD" || hangingIsland.stateName === "EXPANDED_SPLIT") && hangingIsland.notchHeight > 30
+
+    Process {
+        id: muteToggleProc
+        command: ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]
+    }
 
     readonly property bool isHovered: barHoverHandler.hovered || barMouseArea.containsMouse
     readonly property bool agentBusy: AgentBridge.isAgentWorking
@@ -40,16 +50,6 @@ Item {
         return title || artist || ""
     }
 
-    property bool cycleMedia: false
-
-    Timer {
-        id: cycleTimer
-        interval: 4000
-        running: islandBarRoot.mediaDisplay !== "" && islandBarRoot.agentBusy
-        repeat: true
-        onTriggered: islandBarRoot.cycleMedia = !islandBarRoot.cycleMedia
-    }
-
     // HoverHandler para gestión unificada del hover en Fsm
     HoverHandler {
         id: barHoverHandler
@@ -60,9 +60,15 @@ Item {
         }
     }
 
+    // Fila izquierda: Ojo + Verbo y objetivo (solo en reposo)
     Row {
-        id: contentRow
-        anchors.centerIn: parent
+        id: leftRow
+        visible: !islandBarRoot.isOpen
+        anchors.left: parent.left
+        anchors.leftMargin: 12
+        anchors.right: rightRow.left
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
         spacing: 8
 
         Eye {
@@ -75,17 +81,15 @@ Item {
         Text {
             id: labelText
             font.family: Theme.font
-            font.pixelSize: Theme.fontSize
+            font.pixelSize: Theme.fontSizeSm
+            font.bold: true
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideRight
             maximumLineCount: 1
-            width: Math.min(implicitWidth, Math.max(300, islandBarRoot.width - 120))
+            width: Math.min(implicitWidth, parent.width - 26)
 
             text: {
                 if (islandBarRoot.agentBusy) {
-                    if (islandBarRoot.cycleMedia && islandBarRoot.mediaDisplay !== "") {
-                        return islandBarRoot.mediaDisplay
-                    }
                     let tLower = (AgentBridge.currentTool || "").toLowerCase()
                     let target = AgentBridge.currentTarget || ""
                     let displayTarget = target
@@ -122,11 +126,11 @@ Item {
                     }
                     return "Procesando..."
                 }
+                if (islandBarRoot.unreadCount > 0) {
+                    return islandBarRoot.unreadCount + " notif. pendientes"
+                }
                 if (islandBarRoot.mediaDisplay !== "") {
                     return islandBarRoot.mediaDisplay
-                }
-                if (islandBarRoot.unreadCount > 0) {
-                    return islandBarRoot.unreadCount + " no leídas"
                 }
                 return islandBarRoot.isHovered ? "POM-2 // DASHBOARD" : "POM-2 // HUD"
             }
@@ -140,32 +144,60 @@ Item {
 
             Behavior on color { ColorAnimation { duration: 150 } }
         }
+    }
 
+    // Fila derecha: Píldora de estado (Spotify / Notifs) + Micro-Matriz 2x2 (solo en reposo)
+    Row {
+        id: rightRow
+        visible: !islandBarRoot.isOpen
+        anchors.right: parent.right
+        anchors.rightMargin: 12
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 8
+
+        // Píldora Spotify compacta (si reproduce y no está ya en el texto principal)
         Row {
-            visible: islandBarRoot.unreadCount > 0
+            visible: islandBarRoot.isPlaying && islandBarRoot.agentBusy
             spacing: 4
             anchors.verticalCenter: parent.verticalCenter
 
             Text {
-                text: "|"
+                text: "󰓇"
                 font.family: Theme.font
                 font.pixelSize: 10
-                font.bold: true
-                color: Theme.separator
+                color: Theme.accent
                 anchors.verticalCenter: parent.verticalCenter
             }
 
             Text {
+                text: {
+                    let s = islandBarRoot.mediaDisplay
+                    return s.length > 16 ? s.substring(0, 14) + ".." : s
+                }
+                font.family: Theme.font
+                font.pixelSize: Theme.fontSizeSm
+                color: Theme.muted
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+
+        // Píldora Notificaciones
+        Row {
+            visible: islandBarRoot.unreadCount > 0 && islandBarRoot.agentBusy
+            spacing: 4
+            anchors.verticalCenter: parent.verticalCenter
+
+            Text {
                 text: "󰂚 " + islandBarRoot.unreadCount
                 font.family: Theme.font
-                font.pixelSize: 10
+                font.pixelSize: Theme.fontSizeSm
                 font.bold: true
                 color: Theme.amber
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
 
-        // Micro-Matriz 2x2 táctica (§14.2)
+        // Micro-Matriz 2x2 táctica POM-2 (§14.2)
         Grid {
             columns: 2
             rows: 2
@@ -176,27 +208,155 @@ Item {
 
             // Bloque 1: Spotify / Medios
             Rectangle {
-                width: 4; height: 4; radius: 1
-                color: islandBarRoot.isPlaying ? Theme.accent : "#223525"
+                width: 4; height: 4; radius: 0
+                color: islandBarRoot.isPlaying ? Theme.accent : Theme.separator
             }
             // Bloque 2: Agente / Permisos
             Rectangle {
-                width: 4; height: 4; radius: 1
+                width: 4; height: 4; radius: 0
                 color: {
                     if (AgentBridge.currentRequest !== null) return Theme.amber
                     if (AgentBridge.isAgentWorking) return Theme.accent
-                    return "#223525"
+                    return Theme.separator
                 }
             }
             // Bloque 3: Notificaciones
             Rectangle {
-                width: 4; height: 4; radius: 1
-                color: islandBarRoot.unreadCount > 0 ? Theme.amber : "#223525"
+                width: 4; height: 4; radius: 0
+                color: islandBarRoot.unreadCount > 0 ? Theme.amber : Theme.separator
             }
             // Bloque 4: Sistema activo
             Rectangle {
-                width: 4; height: 4; radius: 1
+                width: 4; height: 4; radius: 0
                 color: Theme.accent
+            }
+        }
+    }
+
+    // ── Fila de Navegación Abierta (sustituye al texto en reposo) ─────────────
+    Row {
+        id: navTabsRow
+        visible: islandBarRoot.isOpen
+        anchors.left: parent.left
+        anchors.leftMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 4
+
+        Repeater {
+            model: [
+                { key: "dash",   label: "01 // DASH" },
+                { key: "code",   label: "02 // CODE" },
+                { key: "perf",   label: "03 // PERF" },
+                { key: "media",  label: "04 // MEDIA" },
+                { key: "notifs", label: "05 // NOTIF" },
+                { key: "pwr",    label: "06 // PWR" }
+            ]
+
+            Rectangle {
+                id: tabBtn
+                required property var modelData
+                readonly property bool isActive: islandBarRoot.activeTab === modelData.key
+                readonly property bool isHover: tabBtnMouse.containsMouse
+
+                width: tabBtnLabel.implicitWidth + 14
+                height: 20
+                radius: 0
+                color: isActive ? "#112213" : (isHover ? Theme.surfaceSubtle : "transparent")
+                border.color: isActive ? Theme.accent : (isHover ? Theme.separator : "transparent")
+                border.width: 1
+
+                Text {
+                    id: tabBtnLabel
+                    anchors.centerIn: parent
+                    text: tabBtn.modelData.label
+                    font.family: Theme.font
+                    font.pixelSize: Theme.fontSizeSm
+                    font.bold: tabBtn.isActive
+                    color: tabBtn.isActive ? Theme.accent : (tabBtn.isHover ? Theme.text : Theme.muted)
+                }
+
+                // Línea inferior activa
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: tabBtn.isActive ? parent.width - 2 : 0
+                    height: 2
+                    color: Theme.accent
+                    Behavior on width { NumberAnimation { duration: 150 } }
+                }
+
+                MouseArea {
+                    id: tabBtnMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: islandBarRoot.tabSelected(tabBtn.modelData.key)
+                }
+            }
+        }
+    }
+
+    // Controles rápidos derechos en modo abierto
+    Row {
+        id: navRightRow
+        visible: islandBarRoot.isOpen
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 6
+
+        // Silenciador rápido de audio
+        Rectangle {
+            width: 24
+            height: 20
+            radius: 0
+            color: muteQuickMouse.containsMouse ? Theme.surface : "transparent"
+            border.color: muteQuickMouse.containsMouse ? Theme.accent : Theme.separator
+            border.width: 1
+
+            Text {
+                anchors.centerIn: parent
+                text: "󰕾"
+                font.family: Theme.font
+                font.pixelSize: 10
+                color: muteQuickMouse.containsMouse ? Theme.accent : Theme.muted
+            }
+
+            MouseArea {
+                id: muteQuickMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: muteToggleProc.running = true
+            }
+        }
+
+        // Minimizar / Cerrar
+        Rectangle {
+            width: 24
+            height: 20
+            radius: 0
+            color: closeQuickMouse.containsMouse ? "#2b1010" : "transparent"
+            border.color: closeQuickMouse.containsMouse ? Theme.danger : Theme.separator
+            border.width: 1
+
+            Text {
+                anchors.centerIn: parent
+                text: "󰅂"
+                font.family: Theme.font
+                font.pixelSize: 11
+                color: closeQuickMouse.containsMouse ? Theme.danger : Theme.muted
+            }
+
+            MouseArea {
+                id: closeQuickMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    Fsm.cancelHover()
+                    hangingIsland.dashboardVisible = false
+                }
             }
         }
     }
@@ -215,10 +375,11 @@ Item {
         }
     }
 
-    // MouseArea principal: clic abre el Dashboard completo
+    // MouseArea principal: clic abre el Dashboard completo (solo cuando no está abierto)
     MouseArea {
         id: barMouseArea
         anchors.fill: parent
+        enabled: !islandBarRoot.isOpen
         hoverEnabled: true
         z: -1
         cursorShape: Qt.PointingHandCursor

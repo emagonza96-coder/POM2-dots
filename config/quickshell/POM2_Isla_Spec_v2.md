@@ -12,63 +12,60 @@
 
 ## 1. Qué se construye (alcance)
 
-Una **isla colgante** centrada bajo el borde inferior de la barra, que reúne:
+Un **notch táctico biselado** anclado al borde superior de la pantalla (`y=0`, `margins.top = 0`, en layer `Overlay`), fundido con la barra superior de 26 px (con `exclusiveZone: 26`). La barra superior deja libre la zona central para el notch, que alberga en reposo la cabecera integrada de telemetría y se expande fluidamente hacia abajo (panorámico horizontal) para:
 
-1. **Notificaciones** con servidor propio de Quickshell (sin swaync/dunst/mako).
-2. **Dashboard** (volumen, brillo, rendimiento, media, notificaciones, ajustes).
-3. **Monitor de agentes de IA** (Claude Code primero; Gemini CLI, Codex, OpenCode, Cursor después y según capacidades reales): actividad en vivo, aprobación de permisos, preguntas, previsualización de cambios, resumen final.
+1. **Notificaciones** con servidor propio integrado en Quickshell (`NotificationServer`, sin swaync/dunst/mako).
+2. **Dashboard modular** (audio, brillo, rendimiento del sistema, medios MPRIS, historial de notificaciones).
+3. **Monitor e interacción con Agentes de IA** (Antigravity IDE y Claude Code como agentes primarios; Gemini CLI, Codex, Cursor según hooks): telemetría de lectura/edición/ejecución, confirmación de permisos con análisis de riesgo, cuestionarios interactivos con atajos numéricos, previsualización de diffs y visor de código en vivo.
 
-**No planificado:** daemon externo de notificaciones, backend Rust, sprites, eww, hyprbars, calendario, dictado por voz y teléfono (solo se listan como opcionales al final).
+**No planificado:** daemon externo de notificaciones, backend Rust, sprites, eww, hyprbars, calendario, dictado por voz y widgets duplicados en Waybar.
 
 ---
 
 ## 2. Reglas inquebrantables
 
-1. **Fail-open.** Si la isla no corre, se cuelga o el socket no existe, `pom2-hook` termina con `exit 0` sin salida y sin interrumpir al agente. Nunca se bloquea una terminal por culpa de la isla.
-2. **Cero consumo en reposo.** En `COMPACT` quieto: 0 `Timer` activos, 0 `Process` activos, 0 animaciones. Los pollers corren solo con `running: visible`. Preferir servicios nativos (`Notifications`, `Pipewire`, `UPower`, `Mpris`) a polling.
-3. **No robar foco.** Por defecto `keyboardFocus: None`. La única excepción es `OnDemand` mientras se escribe en un campo de texto (§9).
+1. **Fail-open.** Si la isla no corre, se cuelga o el socket no existe, los hooks terminan con `exit 0` sin bloquear al agente. La terminal y el IDE continúan sin interrupciones.
+2. **Cero consumo en reposo.** En `COMPACT` quieto (340 × 26 px): 0 animaciones continuas, timers de canvas inactivos salvo despliegue. Servicios nativos prioritarios (`Notifications`, `Pipewire`, `UPower`, `Mpris`).
+3. **Gestión de foco estricta.** Por defecto `keyboardFocus: None`. Pasa a `OnDemand` de forma explícita en tarjetas interactivas (`EXPANDED_PERMISSION`, `EXPANDED_QUESTION`, `EXPANDED_DIFF_PREVIEW`, `NOTIF_POPUP`) invocando `forceActiveFocus()` para capturar atajos numéricos (1–4), `Return`, `Escape`, `T` y `Space`.
 4. **Nunca aprobar sin un clic o tecla explícitos del usuario.** Ninguna regla automática aprueba algo que el usuario no haya aprobado antes expresamente.
-5. **Sin daemon de notificaciones aparte.** El propio Quickshell posee `org.freedesktop.Notifications`.
+5. **Sin daemon de notificaciones aparte.** Quickshell gestiona directamente `org.freedesktop.Notifications`.
 6. **Tokens únicos.** Ningún color, tamaño o fuente hardcodeado en componentes: todo sale de `Theme.qml` y `States.qml`.
 7. **Un fallo externo nunca rompe la UI.** Si falla un proceso o servicio, el componente muestra `---` y sigue.
-8. **Secretos** (API keys) nunca en disco ni en el repo: `secret-tool` (libsecret) o variable de entorno.
-9. **Una sola fuente de verdad** para estados, tamaños y prioridades: `island/States.qml`.
+8. **Diseño táctico POM-2 y Anti-Slop UI/Code.** Estricto `radius: 0` (chaflanes a 45° solo en las esquinas inferiores exteriores de la carcasa), tipografía legible $\ge 9\,\text{px}$, cero emojis decorativos y cero comentarios separadores redundantes en el código.
+9. **Una sola fuente de verdad** para estados, tamaños y prioridades: `island/States.qml` y `services/Fsm.qml`.
 
 ---
 
-## 3. Sistema visual TEMPORAL (wireframe)
+## 3. Sistema visual POM-2
 
-### 3.1. Principio
+### 3.1. Principio y Geometría
 
-Los componentes se construyen **funcionales y planos**: rectángulos, texto, bordes de 1 px, sin sombras ni efectos. Cuando llegue el diseño definitivo se cambian solo `Theme.qml` y, si hace falta, el interior de cada componente; **la lógica no se toca**.
+La carcasa del notch se implementa mediante un polígono táctico biselado de 6 puntos (`QtQuick.Shapes` con `PathLine`):
+- Techo plano apoyado en `y=0` (sin borde superior).
+- Laterales rectos con borde de 1 px (`Theme.border` o `Theme.separator`).
+- Esquinas inferiores biseladas con chaflán a 45° de 10 px.
+- Base plana con borde inferior de 1 px.
+- Cabecera fija de 26 px (`IslandBar.qml`) con Ojo Entrati y telemetría activa en reposo (340 × 26 px). El contenido de las tarjetas se ancla en `y = 26 + 8`.
 
-### 3.2. Tokens por defecto (valores provisionales)
+### 3.2. Tokens oficiales (`Theme.qml`)
 
-Se usan los de la spec original como punto de partida. Son **placeholders**, no decisión de diseño.
-
-| Token | Valor provisional | Uso |
+| Token | Valor | Uso |
 | :--- | :--- | :--- |
-| `bg` | `#08100a` | Fondo de la isla |
+| `bg` | `#08100a` | Fondo base oscuro |
 | `surface` | `#0e180f` | Tarjetas internas, botones secundarios |
-| `separator` | `#1e2e1f` | Líneas, bordes en reposo |
+| `surfaceSubtle` | `#0a140b` | Relleno base de la carcasa del notch |
+| `surfaceDark` | `#050b06` | Fondo táctico de cajas de comando y terminal |
+| `separator` | `#1e2e1f` | Líneas y bordes en reposo |
 | `border` | `#4e9e5a` | Borde activo |
-| `accent` | `#6abf74` | Botón primario, valores, `+N` |
-| `text` | `#b8d4bc` | Texto principal |
-| `muted` | `#5a7a5e` | Metadatos |
-| `amber` | `#c8a86a` | Alerta, permiso, pregunta |
-| `danger` | `#b85c5c` | Destructivo, `-M`, error |
-| `radius` | `8` | Radio estándar |
-| `fontFamily` | `JetBrainsMono Nerd Font` | Texto |
-| `fontPt` | `11` | Tamaño (usar `font.pointSize`, no píxeles) |
-| `iconFont` | `POM2Icons` | Iconos (un `Text` = una sola fuente: icono + texto = `Row` de dos `Text`) |
-
-Además, `Theme.qml` define `borderFor(state)` que devuelve `separator` (compacto), `border` (normal/expandido) o `amber` (alerta/permiso/pregunta).
-
-### 3.3. Reglas del wireframe
-
-- Esquinas superiores en 0 (la isla se funde con la barra), inferiores en `radius`. Borde de 1 px a izquierda, derecha y abajo; sin borde superior. (Radios por esquina requieren Qt ≥ 6.7 ⚠️ VERIFICAR `pacman -Q qt6-declarative`.)
-- Los tamaños de §6 son **provisionales**: ajustables en `States.qml`.
-- Cada componente de UI vive en su propio archivo y recibe sus datos por propiedades, sin leer singletons de lógica directamente (facilita rediseñarlo).
+| `accent` | `#6abf74` | Botón primario, valores destacados, telemetría |
+| `text` | `#b8d4bc` | Texto principal de alta legibilidad |
+| `muted` | `#5a7a5e` | Metadatos y etiquetas secundarias |
+| `amber` | `#c8a86a` | Alerta, permisos, cuestionarios |
+| `danger` | `#b85c5c` | Comandos destructivos, errores |
+| `fontSize` | `11` | Tamaño estándar en píxeles |
+| `fontSizeSm` | `9` | Tamaño compacto táctico en píxeles |
+| `font` | `JetBrainsMono Nerd Font` | Familia tipográfica monoespaciada |
+| `radius` | `0` | Esquinas tácticas rectas |
 
 ---
 
@@ -285,108 +282,98 @@ Reglas:
 
 ---
 
-## 6. Estados de la isla (wireframe temporal)
+## 6. Estados de la isla (matriz dimensional panorámica)
 
-La ventana es un lienzo transparente de **600 × 480 px** (provisional), anclado arriba al centro, `margins.top` = altura de la barra (36 px), `exclusionMode: Ignore`. El rectángulo visible se expande con resorte. **Los tamaños son provisionales** y viven solo en `States.qml`.
+La ventana es un lienzo transparente anclado arriba al centro (`anchors.top: true`, `margins.top: 0`, `exclusionMode: Ignore`, `WlrLayershell.layer: Overlay`). El notch nace en `y=0` y se funde con la barra de 26 px.
 
-| Estado | Tamaño prov. | Borde | Disparador |
-| :--- | :--- | :--- | :--- |
-| `COMPACT` | 280 × 32 | `separator` | Por defecto |
-| `NOTIF_POPUP` | 420 × 92 | `border` / `amber` (crítica) | Notificación nueva (sin DND) |
-| `PERMISSION` | 460 × 104 | `amber` | `PermissionRequest` |
-| `PERMISSION_DIFF` | 540 × 260 | `amber` | Expandir diff dentro de un permiso |
-| `QUESTION` | 480 × 168 | `amber` | `AskUserQuestion` |
-| `ACTIVITY` | 560 × 116 | `border` | Hover sobre `COMPACT` o agente editando |
-| `SUMMARY` | 460 × 96 | `accent` | `Stop` (8 s → `COMPACT`) |
-| `DASHBOARD` | 400 × 460 | `border` | `SUPER+D` o clic en el ojo |
+Aprovechando el ancho libre de la barra (1920×1080), las tarjetas adoptan un **diseño panorámico horizontal** (520–620 px de ancho) y reducen su caída vertical bajo la barra a solo 32–60 px para no invadir el editor de código.
 
-`PEEK`, `HIDDEN`, `EXPANDED_DROP` y `EXPANDED_CHAT` **no existen** en esta versión (ver §14).
+| Estado | Ancho | Alto total (incluye 26 px cabecera) | Caída bajo la barra (y > 26) | Borde | Disparador |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `COMPACT` | 340 px | **26 px** | 0 px (enrasado) | `separator` | Por defecto (reposo) |
+| `NOTIF_POPUP` | 540 px | **58 px** (72 px si multilínea) | 32 px / 46 px | `border` / `amber` (urgente) | Notificación nueva de escritorio |
+| `EXPANDED_PERMISSION` | 580 px | **96 px** (124 px si destructivo) | 70 px / 98 px | `amber` / `danger` | Petición bloqueante de confirmación |
+| `EXPANDED_DIFF_PREVIEW` | 520 px | **240 px** | 214 px | `amber` / `accent` | Diff de permiso o inspección de sesión |
+| `EXPANDED_QUESTION` | 520 px | **170–220 px** (según opciones) | 144–194 px | `amber` | `AskUserQuestion` / preguntas interactivas |
+| `EXPANDED_SPLIT` (Hover) | 620 px | **86 px** | 60 px | `border` | Hover sobre la barra en reposo |
+| `SUMMARY_STOP` | 540 px | **64 px** | 38 px | `accent` | `Stop` (turno finalizado con resumen) |
+| `EXPANDED_IDE_VIEW` | 540 px | **240 px** | 214 px | `accent` | Inspector en vivo bajo demanda |
+| `DASHBOARD` | 480 px | **326 px** | 300 px | `border` | `SUPER+D` o clic en la cabecera |
 
-### 6.1. Wireframes (estructura, no estética)
+### 6.1. Wireframes Panorámicos
 
-**COMPACT**
+**COMPACT (340 × 26 px)**
 ```text
-═════════ BARRA ═════════
-        ┌────────────────────────────────────┐
-        │ (ojo)  ● proyecto · herramienta 2/4│
-        └────────────────────────────────────┘
- sin agente: contador de notifs sin leer, o canción; si nada: solo el ojo
+═════════════════════════════════════ BARRA (26 px) ═════════════════════════════════════
+                      ┌───────────────────────────────────────┐
+                      │ (ojo)  Leyendo: Island.qml        :: │
+                      └───────────────────────────────────────┘
 ```
 
-**NOTIF_POPUP**
+**NOTIF_POPUP (540 × 58 px — Inline táctico)**
 ```text
-        ┌────────────────────────────────────┐
-        │ (ojo)  ● App                hace 2s│
-        │        Título                      │
-        │        Cuerpo (máx. 2 líneas)      │
-        │        [Acción1] [Acción2]      +N │
-        └────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│ (ojo) 1 notif. pendientes                                                          :: │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ (ojo)  ■ NOTIFY-SEND  ·  captura copiada al portapapeles         [ ABRIR ]  [ DESCARTAR ] │
+└────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**PERMISSION** (borde ámbar)
+**EXPANDED_PERMISSION (580 × 96 px)**
 ```text
-        ┌────────────────────────────────────────────────┐
-        │ (ojo)  ● proyecto  needs permission   [agente] │
-        │        ⚡ Bash · comando truncado a 1 línea     │
-        │        [riesgo: etiqueta si destructive]       │
-        │        [Deny]  [Terminal]  [Allow]  [Always]   │
-        └────────────────────────────────────────────────┘
- [Always] oculto si risk=destructive. Botones deshabilitados los primeros 800 ms.
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│ (ojo)  ● quickshell  needs permission                                [antigravity]  :: │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│  ⚡ Bash · rm -rf build/                      [ ! HIGH RISK ]             [ DIFF ▾ ]    │
+│  ┌──────────────────────────────────────────────────────────────────────────────────┐  │
+│  │ $ rm -rf build/                                                                  │  │
+│  └──────────────────────────────────────────────────────────────────────────────────┘  │
+│  [Deny (Esc)]   [Terminal (T)]   [Allow (⏎)]   [Always (Ctrl+⏎)]                       │
+└────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**PERMISSION_DIFF**
+**EXPANDED_QUESTION (520 × 180 px)**
 ```text
-        ┌────────────────────────────────────────────────┐
-        │ (ojo)  ● proyecto  needs permission   [agente] │
-        │        ✎ Edit · ruta/archivo        +3  -1  [▾]│
-        │ ┌────────────────────────────────────────────┐ │
-        │ │ 14   contexto                              │ │
-        │ │ 15 - línea eliminada                       │ │
-        │ │ 15 + línea añadida                         │ │
-        │ └────────────────────────────────────────────┘ │
-        │        [Deny] [Terminal] [Allow] [Always]      │
-        └────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ (ojo)  ● quickshell · Pregunta 1/1                               [antigravity] :: │
+├──────────────────────────────────────────────────────────────────────────────────┤
+│  Texto de la pregunta interactiva                                                │
+│  ┌────────────────────────────────────────────────────────────────────────────┐  │
+│  │ (●) 1. Opción recomendada                                                  │  │
+│  │ ( ) 2. Opción alternativa                                                  │  │
+│  └────────────────────────────────────────────────────────────────────────────┘  │
+│  [Reply in IDE (T)]                                            [Submit (⏎)]      │
+└──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**QUESTION**
+**EXPANDED_SPLIT (620 × 86 px — HUD de Control de Agente Antigravity)**
 ```text
-        ┌────────────────────────────────────────────────┐
-        │ (ojo)  ● proyecto · Pregunta 1/N      [agente] │
-        │        Texto de la pregunta                    │
-        │        [x] 1. Opción A  (descripción)          │
-        │        [ ] 2. Opción B  (descripción)          │
-        │        [Reply in terminal]        [Submit]     │
-        └────────────────────────────────────────────────┘
- multiSelect=false → radio; true → checkbox. Teclas 1–4 marcan.
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│ (ojo) Leyendo: Island.qml                                                          :: │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│  BLOQUE IZQUIERDO: TELEMETRÍA AGENTE (~360 px)   │  BLOQUE DERECHO: CONTROL ACTIVO (~240 px)│
+│  (ojo) POM-2 · [ANTIGRAVITY]  ACTIVO             │  5H CUOTA: [■■■■□□] 65%                  │
+│  › Leyendo · island/PermissionCard.qml           │  [ 󰘦 VER DIFFS (4 arch.) ]               │
+│  ✎ Island.qml · widthFor()                       │  [ 󰈙 INSPECTOR ]      [ 󰓛 DETENER ]      │
+└────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**ACTIVITY**
+**SUMMARY_STOP (540 × 64 px)**
 ```text
-        ┌──────────────────────────────┬─────────────────┐
-        │ (ojo) ● proyecto agente n/m  │ [Media] [Sistema]│
-        │ herramienta actual           │ [Notifs] [Clima] │
-        │ › archivo  +N -M  (→ diff)   │                  │
-        └──────────────────────────────┴─────────────────┘
- pestañas de sesión arriba si hay >1 sesión activa
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│ (ojo) Turno finalizado                                                             :: │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ (ojo)  ■ POM-2 · Turno finalizado · Resumen de la tarea completada [TERMINAL]  [ OK ]  │
+└────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**SUMMARY**
+**DASHBOARD (480 × 326 px)**
 ```text
-        ┌────────────────────────────────────────────────┐
-        │ (ojo)  ✓ proyecto                      [agente]│
-        │        Resumen (máx. 2 líneas / 140 car.)      │
-        │        [Open terminal]  [OK]                   │
-        └────────────────────────────────────────────────┘
- si no hay resumen: "Tarea finalizada". [Open terminal] oculto si no hay term_window_pid.
-```
-
-**DASHBOARD**
-```text
-        ┌────────────────────────────────────────────────┐
-        │ [DASH] [PERF] [MEDIA] [NOTIFS] [AJUSTES]       │
-        │ ──────────────────────────────────────────────  │
-        │ contenido del tab                              │
-        └────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ [01 // DASH] [02 // PERF] [03 // MEDIA] [04 // NOTIF] [05 // AGENT]            │
+├────────────────────────────────────────────────────────────────────────────────┤
+│ Contenido de la pestaña modular activa                                         │
+└────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 6.2. El ojo (`Eye.qml`)

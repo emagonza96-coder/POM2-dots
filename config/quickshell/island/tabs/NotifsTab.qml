@@ -6,14 +6,21 @@ Item {
     id: notifsTabRoot
     anchors.fill: parent
 
-    Column {
+    Item {
+        id: notifsContainer
         anchors.fill: parent
-        spacing: 8
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        anchors.topMargin: 6
+        anchors.bottomMargin: 8
 
         // Barra superior de estado y control
         Item {
-            width: parent.width
-            height: 24
+            id: notifHeader
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 22
 
             Row {
                 anchors.left: parent.left
@@ -48,7 +55,7 @@ Item {
                 Rectangle {
                     width: 58
                     height: 20
-                    radius: 2
+                    radius: 0
                     color: dndMouse.containsMouse ? Theme.separator : (Notifs.dnd ? "#24180c" : "transparent")
                     border.width: 1
                     border.color: Notifs.dnd ? Theme.amber : Theme.separator
@@ -75,7 +82,7 @@ Item {
                 Rectangle {
                     width: 64
                     height: 20
-                    radius: 2
+                    radius: 0
                     visible: Notifs.history.length > 0 || Notifs.unreadCount > 0
                     color: clearMouse.containsMouse ? "#24180c" : "#112213"
                     border.width: 1
@@ -101,16 +108,25 @@ Item {
             }
         }
 
+        // Separador horizontal táctico
         Rectangle {
-            width: parent.width
+            id: notifSep
+            anchors.top: notifHeader.bottom
+            anchors.topMargin: 4
+            anchors.left: parent.left
+            anchors.right: parent.right
             height: 1
             color: Theme.separator
         }
 
         // Lista de notificaciones
         Item {
-            width: parent.width
-            height: parent.height - 34
+            id: listContainer
+            anchors.top: notifSep.bottom
+            anchors.topMargin: 6
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
             clip: true
 
             Flickable {
@@ -199,7 +215,7 @@ Item {
                     // Estado vacío
                     Item {
                         width: parent.width
-                        height: 120
+                        height: Math.max(60, listContainer.height - 10)
                         visible: Notifs.history.length === 0
 
                         Column {
@@ -210,7 +226,7 @@ Item {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "󰄬"
                                 font.family: Theme.font
-                                font.pixelSize: 22
+                                font.pixelSize: 20
                                 color: Theme.separator
                             }
 

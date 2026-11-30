@@ -9,8 +9,7 @@ Item {
 
     readonly property var stopped: AgentBridge.lastStoppedSession
     readonly property var payload: stopped ? (stopped.payload || {}) : {}
-    readonly property string summaryText: stopped ? (stopped.summary_preview || payload.summary || payload.message || "Tarea completada exitosamente sin incidencias.") : "Sesión finalizada."
-    property bool expandedFull: false
+    readonly property string summaryText: stopped ? (stopped.summary_preview || payload.summary || payload.message || "Tarea completada.") : "Sesión finalizada."
 
     Process {
         id: focusProc
@@ -20,172 +19,146 @@ Item {
         let pid = stopped ? stopped.terminal_pid : 0
         if (pid > 0) {
             focusProc.command = ["hyprctl", "dispatch", "focuswindow", "pid:" + pid]
-            focusProc.running = true
         } else {
-            focusProc.command = ["hyprctl", "dispatch", "focuswindow", "class:kitty"]
-            focusProc.running = true
+            focusProc.command = ["hyprctl", "dispatch", "focuswindow", "class:^(kitty)$"]
         }
+        focusProc.running = true
         AgentBridge.dismissSummary()
     }
 
     Row {
         anchors.fill: parent
-        anchors.margins: 10
-        spacing: 12
+        anchors.margins: 4
+        anchors.leftMargin: 8
+        anchors.rightMargin: 8
+        spacing: 8
 
-        // Columna izquierda: Compañero procedural con salto al terminar (§6.5 & §7.4)
         Rectangle {
-            width: 52
-            height: parent.height
-            color: "#0a180c"
+            width: 24
+            height: 24
+            radius: 0
+            color: Theme.surfaceSubtle
             border.color: Theme.accent
             border.width: 1
-            radius: 4
+            anchors.verticalCenter: parent.verticalCenter
 
             Companion {
                 anchors.centerIn: parent
-                width: 44
-                height: 44
+                width: 20
+                height: 20
             }
         }
 
-        // Columna derecha: Resumen y botones de interacción
         Column {
-            width: parent.width - 64
-            height: parent.height
-            spacing: 5
+            width: parent.width - 24 - 8 - sumActionsRow.width - 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+            clip: true
 
             Row {
                 width: parent.width
-                spacing: 8
+                spacing: 6
 
                 Rectangle {
-                    width: 7
-                    height: 7
-                    radius: 4
+                    width: 5
+                    height: 5
+                    radius: 0
                     color: Theme.accent
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
                 Text {
-                    text: stopped ? (stopped.project_name || "Agente POM-2") : "Sesión finalizada"
+                    text: stopped ? (stopped.project_name || "POM-2") : "AGENTE"
                     font.family: Theme.font
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.fontSizeSm
                     font.bold: true
                     color: Theme.text
-                    elide: Text.ElideRight
-                    anchors.verticalCenter: parent.verticalCenter
                 }
 
                 Text {
-                    text: "· completed"
+                    text: "·"
                     font.family: Theme.font
-                    font.pixelSize: 9
+                    font.pixelSize: Theme.fontSizeSm
                     color: Theme.muted
-                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: "Turno finalizado"
+                    font.family: Theme.font
+                    font.pixelSize: Theme.fontSizeSm
+                    color: Theme.accent
                 }
             }
 
-            // Mensaje o resumen del agente extraído del transcript (§9.1 - máx 2 líneas / 140 chars)
             Text {
                 width: parent.width
-                height: 30
                 text: summaryRoot.summaryText
                 font.family: Theme.font
-                font.pixelSize: 9
-                color: Theme.text
-                wrapMode: Text.Wrap
-                maximumLineCount: 2
+                font.pixelSize: Theme.fontSizeSm
+                color: Theme.muted
                 elide: Text.ElideRight
             }
+        }
 
-            // Botones de acción (§9.1 & §9.2)
-            Row {
-                spacing: 6
+        Row {
+            id: sumActionsRow
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
 
-                // Open terminal
-                Rectangle {
-                    width: 110
-                    height: 22
-                    radius: 4
-                    color: termMouse.containsMouse ? "#142416" : Theme.surface
-                    border.color: termMouse.containsMouse ? Theme.accent : Theme.separator
-                    border.width: 1
+            // [ Terminal ]
+            Rectangle {
+                width: 76
+                height: 20
+                radius: 0
+                color: termM.containsMouse ? Theme.surface : Theme.surfaceSubtle
+                border.color: termM.containsMouse ? Theme.accent : Theme.separator
+                border.width: 1
 
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 4
-                        Text { text: "󰞷"; font.family: Theme.font; font.pixelSize: 9; color: Theme.accent }
-                        Text {
-                            text: "Open terminal"
-                            font.family: Theme.font
-                            font.pixelSize: 8
-                            font.bold: true
-                            color: termMouse.containsMouse ? Theme.accent : Theme.text
-                        }
-                    }
-
-                    MouseArea {
-                        id: termMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: summaryRoot.focusTerminal()
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 3
+                    Text { text: "󰞷"; font.family: Theme.font; font.pixelSize: Theme.fontSizeSm; color: Theme.accent }
+                    Text {
+                        text: "TERMINAL"
+                        font.family: Theme.font
+                        font.pixelSize: Theme.fontSizeSm
+                        color: termM.containsMouse ? Theme.accent : Theme.text
                     }
                 }
 
-                // Expand response (si hay markdown completo §9.1)
-                Rectangle {
-                    visible: summaryRoot.stopped && summaryRoot.stopped.full_markdown
-                    width: 110
-                    height: 22
-                    radius: 4
-                    color: expM.containsMouse ? "#142416" : Theme.surface
-                    border.color: Theme.separator
-                    border.width: 1
+                MouseArea {
+                    id: termM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: summaryRoot.focusTerminal()
+                }
+            }
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: "Expand response"
-                        font.family: Theme.font
-                        font.pixelSize: 8
-                        color: expM.containsMouse ? Theme.accent : Theme.muted
-                    }
+            // [ OK / Dismiss ]
+            Rectangle {
+                width: 54
+                height: 20
+                radius: 0
+                color: okM.containsMouse ? Theme.accent : Theme.surface
+                border.color: Theme.accent
+                border.width: 1
 
-                    MouseArea {
-                        id: expM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: summaryRoot.expandedFull = !summaryRoot.expandedFull
-                    }
+                Text {
+                    anchors.centerIn: parent
+                    text: "OK"
+                    font.family: Theme.font
+                    font.pixelSize: Theme.fontSizeSm
+                    font.bold: true
+                    color: okM.containsMouse ? Theme.bg : Theme.accent
                 }
 
-                // OK
-                Rectangle {
-                    width: 50
-                    height: 22
-                    radius: 4
-                    color: okMouse.containsMouse ? Theme.accent : Theme.surface
-                    border.color: Theme.accent
-                    border.width: 1
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "OK"
-                        font.family: Theme.font
-                        font.pixelSize: 8
-                        font.bold: true
-                        color: okMouse.containsMouse ? Theme.bg : Theme.accent
-                    }
-
-                    MouseArea {
-                        id: okMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: AgentBridge.dismissSummary()
-                    }
+                MouseArea {
+                    id: okM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: AgentBridge.dismissSummary()
                 }
             }
         }

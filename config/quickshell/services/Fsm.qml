@@ -76,15 +76,13 @@ Item {
     }
 
     function getActiveState(dashboardRequested) {
-        if (dashboardRequested) return "DASHBOARD"
-
         // 1. Cuestionario interactivo AskUserQuestion (§7.1: Prioridad 900)
         if (AgentBridge.currentQuestion !== null) {
             return "EXPANDED_QUESTION"
         }
 
         // 2. Previsualización de Diff sintético expandido (§10.1)
-        if (fsmRoot.showDiffPreview && AgentBridge.currentRequest !== null) {
+        if (fsmRoot.showDiffPreview) {
             return "EXPANDED_DIFF_PREVIEW"
         }
 
@@ -99,7 +97,7 @@ Item {
         }
 
         // 5. Inspector IDE en vivo expandido por demanda (§13.2)
-        if (fsmRoot.ideViewExpanded && AgentBridge.isAgentWorking) {
+        if (fsmRoot.ideViewExpanded) {
             return "EXPANDED_IDE_VIEW"
         }
 
@@ -108,19 +106,19 @@ Item {
             return "NOTIF_POPUP"
         }
 
-        // 7. Drag & Drop Context Ingest (§10.3)
+        // 7. HUD unificado (Fusión de Hover y Super+D / Dashboard)
+        if (dashboardRequested || fsmRoot.isHovered) {
+            return "EXPANDED_HUD"
+        }
+
+        // 8. Drag & Drop Context Ingest (§10.3)
         if (AgentBridge.droppedFile !== null) {
             return "EXPANDED_DROP"
         }
 
-        // 8. Chat integrado en streaming (§11)
+        // 9. Chat integrado en streaming (§11)
         if (fsmRoot.chatOpen || AgentBridge.isChatStreaming) {
             return "EXPANDED_CHAT"
-        }
-
-        // 9. Hover sobre la barra en reposo -> PREVIEW táctico de actividad (§6.4)
-        if (fsmRoot.isHovered) {
-            return "EXPANDED_SPLIT"
         }
 
         // 10. Resumen de agente recién terminado (§6.5 & §9.1: Prioridad 100)
@@ -128,7 +126,7 @@ Item {
             return "SUMMARY_STOP"
         }
 
-        // 11. Reposo: La isla permanece oculta / enrasada (altura 0).
+        // 11. Reposo: La isla permanece enrasada en cabecera compacta (26 px).
         return "COMPACT"
     }
 }
